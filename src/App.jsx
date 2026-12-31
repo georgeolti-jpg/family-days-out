@@ -1,6 +1,6 @@
 
 
-import { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 import { createClient } from '@supabase/supabase-js';
 
