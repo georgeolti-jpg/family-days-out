@@ -46,7 +46,7 @@ export default function App() {
 
   const [categories, setCategories] = useState([]);
 
-  const [selected, setSelected] = useState(null);
+ const [foundingOrganisers, setFoundingOrganisers] = useState([]); const [selected, setSelected] = useState(null);
 
   const [search, setSearch] = useState('');
 
