@@ -19,6 +19,7 @@ const supabase =
 export default function App() {
 
   const [events, setEvents] = useState([]);
+  const [selectedEvent, setSelectedEvent] = useState(null);
 
   const [categories, setCategories] = useState([]);
 
@@ -150,7 +151,45 @@ export default function App() {
 
       : `£${Number(value).toFixed(2)}`;
 
-  }
+  }if (selectedEvent) {
+  const eventCategory = categories.find(
+    (item) => item.id === selectedEvent.category_id
+  );
+
+  return (
+    <main className="app">
+      <section className="discover">
+        <button
+          className="category"
+          onClick={() => setSelectedEvent(null)}
+        >
+          ← Back to all events
+        </button>
+
+        <div className="event-details">
+          <span className="event-category">
+            {eventCategory?.name || 'Family activity'}
+          </span>
+
+          <h1>{selectedEvent.title}</h1>
+
+          <p>{selectedEvent.description}</p>
+
+          <p>📍 {selectedEvent.town}, {selectedEvent.county}</p>
+
+          <p>📅 {formatDate(selectedEvent.start_date)}</p>
+
+          <h2>{formatPrice(selectedEvent.ticket_price)}</h2>
+
+          <p>
+            Ages {selectedEvent.minimum_age ?? 'All'}–
+            {selectedEvent.maximum_age ?? 'All'}
+          </p>
+        </div>
+      </section>
+    </main>
+  );
+}
 
   return (
 
@@ -296,7 +335,12 @@ export default function App() {
 
             return (
 
-              <article className="event-card" key={event.id}>
+              <article
+  className="event-card"
+  key={event.id}
+  onClick={() => setSelectedEvent(event)}
+  style={{ cursor: 'pointer' }}
+>
 
                 <div className="event-picture">
 
@@ -310,7 +354,10 @@ export default function App() {
 
                     className="favourite"
 
-                    onClick={() => toggleFavourite(event.id)}
+                    onClick={(e) => {
+  e.stopPropagation();
+  toggleFavourite(event.id);
+}}
 
                     aria-label="Save favourite"
 
