@@ -1,3 +1,5 @@
+
+
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { createClient } from '@supabase/supabase-js';
@@ -13,6 +15,38 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
 
     : null;
+
+const emptyEventForm = {
+
+  title: '',
+
+  description: '',
+
+  category_id: '',
+
+  venue_name: '',
+
+  address: '',
+
+  town: '',
+
+  county: '',
+
+  postcode: '',
+
+  start_date: '',
+
+  end_date: '',
+
+  ticket_price: '0',
+
+  minimum_age: '',
+
+  maximum_age: '',
+
+  website_url: ''
+
+};
 
 export default function App() {
 
@@ -42,6 +76,8 @@ export default function App() {
 
   const [dashboardLoading, setDashboardLoading] = useState(false);
 
+  const [editingEventId, setEditingEventId] = useState(null);
+
   const [showOrganiser, setShowOrganiser] = useState(false);
 
   const [authMode, setAuthMode] = useState('signup');
@@ -62,37 +98,7 @@ export default function App() {
 
   const organiserRef = React.useRef(null);
 
-  const [eventForm, setEventForm] = useState({
-
-    title: '',
-
-    description: '',
-
-    category_id: '',
-
-    venue_name: '',
-
-    address: '',
-
-    town: '',
-
-    county: '',
-
-    postcode: '',
-
-    start_date: '',
-
-    end_date: '',
-
-    ticket_price: '0',
-
-    minimum_age: '',
-
-    maximum_age: '',
-
-    website_url: ''
-
-  });
+  const [eventForm, setEventForm] = useState(emptyEventForm);
 
   useEffect(() => {
 
@@ -109,8 +115,6 @@ export default function App() {
     }
 
   }, [showOrganiser]);
-
-  // Load events belonging to the signed-in organiser.
 
   async function loadMyEvents() {
 
@@ -141,8 +145,6 @@ export default function App() {
     setDashboardLoading(false);
 
   }
-
-  // Delete an organiser's own pending or draft event.
 
   async function deleteEvent(eventId) {
 
@@ -184,7 +186,79 @@ export default function App() {
 
   }
 
-  // Load approved public events, categories and pictures.
+  function toLocalDateTime(value) {
+
+    if (!value) return '';
+
+    const date = new Date(value);
+
+    const localDate = new Date(
+
+      date.getTime() - date.getTimezoneOffset() * 60000
+
+    );
+
+    return localDate.toISOString().slice(0, 16);
+
+  }
+
+  function startEditEvent(event) {
+
+    setEditingEventId(event.id);
+
+    setEventForm({
+
+      title: event.title || '',
+
+      description: event.description || '',
+
+      category_id: event.category_id || '',
+
+      venue_name: event.venue_name || '',
+
+      address: event.address || '',
+
+      town: event.town || '',
+
+      county: event.county || '',
+
+      postcode: event.postcode || '',
+
+      start_date: toLocalDateTime(event.start_date),
+
+      end_date: toLocalDateTime(event.end_date),
+
+      ticket_price: String(event.ticket_price ?? 0),
+
+      minimum_age: String(event.minimum_age ?? ''),
+
+      maximum_age: String(event.maximum_age ?? ''),
+
+      website_url: event.website_url || ''
+
+    });
+
+    setAuthMessage('Editing: ' + event.title);
+
+    document.getElementById('event-form')?.scrollIntoView({
+
+      behavior: 'smooth',
+
+      block: 'start'
+
+    });
+
+  }
+
+  function cancelEditEvent() {
+
+    setEditingEventId(null);
+
+    setEventForm(emptyEventForm);
+
+    setAuthMessage('Editing cancelled.');
+
+  }
 
   useEffect(() => {
 
@@ -254,7 +328,13 @@ export default function App() {
 
       if (imageResult.error) {
 
-        console.error('Error loading event images:', imageResult.error.message);
+        console.error(
+
+          'Error loading event images:',
+
+          imageResult.error.message
+
+        );
 
       } else {
 
@@ -269,8 +349,6 @@ export default function App() {
     loadEvents();
 
   }, []);
-
-  // Check the signed-in user and load their business profile.
 
   useEffect(() => {
 
@@ -332,6 +410,8 @@ export default function App() {
 
           setMyEvents([]);
 
+          setEditingEventId(null);
+
         }
 
       }
@@ -341,8 +421,6 @@ export default function App() {
     return () => listener.subscription.unsubscribe();
 
   }, []);
-
-  // Automatically load the organiser's events when their profile is ready.
 
   useEffect(() => {
 
@@ -600,6 +678,8 @@ export default function App() {
 
     setMyEvents([]);
 
+    setEditingEventId(null);
+
     setAuthMessage('You have been logged out.');
 
   }
@@ -613,6 +693,16 @@ export default function App() {
     setAuthLoading(true);
 
     setAuthMessage('');
+
+    if (!eventForm.start_date) {
+
+      setAuthMessage('Please enter an event start date and time.');
+
+      setAuthLoading(false);
+
+      return;
+
+    }
 
     const newEvent = {
 
@@ -660,55 +750,53 @@ export default function App() {
 
     };
 
-    const { error } = await supabase
+    let result;
 
-      .from('events')
+    if (editingEventId) {
 
-      .insert(newEvent);
+      result = await supabase
 
-    if (error) {
+        .from('events')
 
-      setAuthMessage(error.message);
+        .update(newEvent)
+
+        .eq('id', editingEventId)
+
+        .eq('organiser_id', organiser.id)
+
+        .select()
+
+        .single();
+
+    } else {
+
+      result = await supabase
+
+        .from('events')
+
+        .insert(newEvent);
+
+    }
+
+    if (result.error) {
+
+      setAuthMessage(result.error.message);
 
     } else {
 
       setAuthMessage(
 
-        'Your event has been submitted for approval. It will appear publicly once approved.'
+        editingEventId
+
+          ? 'Your event has been updated successfully!'
+
+          : 'Your event has been submitted for approval. It will appear publicly once approved.'
 
       );
 
-      setEventForm({
+      setEditingEventId(null);
 
-        title: '',
-
-        description: '',
-
-        category_id: '',
-
-        venue_name: '',
-
-        address: '',
-
-        town: '',
-
-        county: '',
-
-        postcode: '',
-
-        start_date: '',
-
-        end_date: '',
-
-        ticket_price: '0',
-
-        minimum_age: '',
-
-        maximum_age: '',
-
-        website_url: ''
-
-      });
+      setEventForm(emptyEventForm);
 
       await loadMyEvents();
 
@@ -1068,7 +1156,11 @@ export default function App() {
 
                   onClick={() => {
 
-                    setAuthMode(authMode === 'signup' ? 'login' : 'signup');
+                    setAuthMode(
+
+                      authMode === 'signup' ? 'login' : 'signup'
+
+                    );
 
                     setAuthMessage('');
 
@@ -1244,21 +1336,41 @@ export default function App() {
 
                         event.status === 'draft') && (
 
-                        <button
+                        <>
 
-                          className="category"
+                          <button
 
-                          onClick={() => deleteEvent(event.id)}
+                            className="category"
 
-                          disabled={dashboardLoading}
+                            onClick={() => startEditEvent(event)}
 
-                          style={{ marginTop: '10px' }}
+                            disabled={dashboardLoading || authLoading}
 
-                        >
+                            style={{ marginTop: '10px', marginRight: '8px' }}
 
-                          Delete event
+                          >
 
-                        </button>
+                            Edit event
+
+                          </button>
+
+                          <button
+
+                            className="category"
+
+                            onClick={() => deleteEvent(event.id)}
+
+                            disabled={dashboardLoading || authLoading}
+
+                            style={{ marginTop: '10px' }}
+
+                          >
+
+                            Delete event
+
+                          </button>
+
+                        </>
 
                       )}
 
@@ -1266,361 +1378,427 @@ export default function App() {
 
                   ))}
 
-                  <h3>Submit a new event</h3>
+                  <div id="event-form" style={{ scrollMarginTop: '20px' }}>
 
-                  <form onSubmit={submitEvent}>
+                    <h3>
 
-                    <input
+                      {editingEventId
 
-                      style={fieldStyle}
+                        ? 'Edit your event'
 
-                      placeholder="Event title"
+                        : 'Submit a new event'}
 
-                      value={eventForm.title}
+                    </h3>
 
-                      onChange={(e) =>
+                    {editingEventId && (
 
-                        setEventForm({ ...eventForm, title: e.target.value })
+                      <p>
 
-                      }
+                        Update the details below and save your changes.
 
-                      required
+                      </p>
 
-                    />
+                    )}
 
-                    <textarea
+                    <form onSubmit={submitEvent}>
 
-                      style={fieldStyle}
+                      <input
 
-                      placeholder="Describe your event"
+                        style={fieldStyle}
 
-                      value={eventForm.description}
+                        placeholder="Event title"
 
-                      onChange={(e) =>
+                        value={eventForm.title}
 
-                        setEventForm({
+                        onChange={(e) =>
 
-                          ...eventForm,
+                          setEventForm({
 
-                          description: e.target.value
+                            ...eventForm,
 
-                        })
+                            title: e.target.value
 
-                      }
+                          })
 
-                      required
+                        }
 
-                    />
+                        required
 
-                    <select
+                      />
 
-                      style={fieldStyle}
+                      <textarea
 
-                      value={eventForm.category_id}
+                        style={fieldStyle}
 
-                      onChange={(e) =>
+                        placeholder="Describe your event"
 
-                        setEventForm({
+                        value={eventForm.description}
 
-                          ...eventForm,
+                        onChange={(e) =>
 
-                          category_id: e.target.value
+                          setEventForm({
 
-                        })
+                            ...eventForm,
 
-                      }
+                            description: e.target.value
 
-                      required
+                          })
 
-                    >
+                        }
 
-                      <option value="">Choose a category</option>
+                        required
 
-                      {categories.map((item) => (
+                      />
 
-                        <option key={item.id} value={item.id}>
+                      <select
 
-                          {item.name}
+                        style={fieldStyle}
 
-                        </option>
+                        value={eventForm.category_id}
 
-                      ))}
+                        onChange={(e) =>
 
-                    </select>
+                          setEventForm({
 
-                    <input
+                            ...eventForm,
 
-                      style={fieldStyle}
+                            category_id: e.target.value
 
-                      placeholder="Venue name"
+                          })
 
-                      value={eventForm.venue_name}
+                        }
 
-                      onChange={(e) =>
+                        required
 
-                        setEventForm({
+                      >
 
-                          ...eventForm,
+                        <option value="">Choose a category</option>
 
-                          venue_name: e.target.value
+                        {categories.map((item) => (
 
-                        })
+                          <option key={item.id} value={item.id}>
 
-                      }
+                            {item.name}
 
-                    />
+                          </option>
 
-                    <input
+                        ))}
 
-                      style={fieldStyle}
+                      </select>
 
-                      placeholder="Street address"
+                      <input
 
-                      value={eventForm.address}
+                        style={fieldStyle}
 
-                      onChange={(e) =>
+                        placeholder="Venue name"
 
-                        setEventForm({
+                        value={eventForm.venue_name}
 
-                          ...eventForm,
+                        onChange={(e) =>
 
-                          address: e.target.value
+                          setEventForm({
 
-                        })
+                            ...eventForm,
 
-                      }
+                            venue_name: e.target.value
 
-                    />
+                          })
 
-                    <input
+                        }
 
-                      style={fieldStyle}
+                      />
 
-                      placeholder="Town"
+                      <input
 
-                      value={eventForm.town}
+                        style={fieldStyle}
 
-                      onChange={(e) =>
+                        placeholder="Street address"
 
-                        setEventForm({ ...eventForm, town: e.target.value })
+                        value={eventForm.address}
 
-                      }
+                        onChange={(e) =>
 
-                      required
+                          setEventForm({
 
-                    />
+                            ...eventForm,
 
-                    <input
+                            address: e.target.value
 
-                      style={fieldStyle}
+                          })
 
-                      placeholder="County"
+                        }
 
-                      value={eventForm.county}
+                      />
 
-                      onChange={(e) =>
+                      <input
 
-                        setEventForm({ ...eventForm, county: e.target.value })
+                        style={fieldStyle}
 
-                      }
+                        placeholder="Town"
 
-                    />
+                        value={eventForm.town}
 
-                    <input
+                        onChange={(e) =>
 
-                      style={fieldStyle}
+                          setEventForm({
 
-                      placeholder="Postcode"
+                            ...eventForm,
 
-                      value={eventForm.postcode}
+                            town: e.target.value
 
-                      onChange={(e) =>
+                          })
 
-                        setEventForm({
+                        }
 
-                          ...eventForm,
+                        required
 
-                          postcode: e.target.value
+                      />
 
-                        })
+                      <input
 
-                      }
+                        style={fieldStyle}
 
-                    />
+                        placeholder="County"
 
-                    <label>Event start date and time</label>
+                        value={eventForm.county}
 
-                    <input
+                        onChange={(e) =>
 
-                      style={fieldStyle}
+                          setEventForm({
 
-                      type="datetime-local"
+                            ...eventForm,
 
-                      value={eventForm.start_date}
+                            county: e.target.value
 
-                      onChange={(e) =>
+                          })
 
-                        setEventForm({
+                        }
 
-                          ...eventForm,
+                      />
 
-                          start_date: e.target.value
+                      <input
 
-                        })
+                        style={fieldStyle}
 
-                      }
+                        placeholder="Postcode"
 
-                      required
+                        value={eventForm.postcode}
 
-                    />
+                        onChange={(e) =>
 
-                    <label>Event end date and time (optional)</label>
+                          setEventForm({
 
-                    <input
+                            ...eventForm,
 
-                      style={fieldStyle}
+                            postcode: e.target.value
 
-                      type="datetime-local"
+                          })
 
-                      value={eventForm.end_date}
+                        }
 
-                      onChange={(e) =>
+                      />
 
-                        setEventForm({
+                      <label>Event start date and time</label>
 
-                          ...eventForm,
+                      <input
 
-                          end_date: e.target.value
+                        style={fieldStyle}
 
-                        })
+                        type="datetime-local"
 
-                      }
+                        value={eventForm.start_date}
 
-                    />
+                        onChange={(e) =>
 
-                    <input
+                          setEventForm({
 
-                      style={fieldStyle}
+                            ...eventForm,
 
-                      type="number"
+                            start_date: e.target.value
 
-                      min="0"
+                          })
 
-                      step="0.01"
+                        }
 
-                      placeholder="Ticket price (£)"
+                        required
 
-                      value={eventForm.ticket_price}
+                      />
 
-                      onChange={(e) =>
+                      <label>Event end date and time (optional)</label>
 
-                        setEventForm({
+                      <input
 
-                          ...eventForm,
+                        style={fieldStyle}
 
-                          ticket_price: e.target.value
+                        type="datetime-local"
 
-                        })
+                        value={eventForm.end_date}
 
-                      }
+                        onChange={(e) =>
 
-                    />
+                          setEventForm({
 
-                    <input
+                            ...eventForm,
 
-                      style={fieldStyle}
+                            end_date: e.target.value
 
-                      type="number"
+                          })
 
-                      min="0"
+                        }
 
-                      placeholder="Minimum age (optional)"
+                      />
 
-                      value={eventForm.minimum_age}
+                      <input
 
-                      onChange={(e) =>
+                        style={fieldStyle}
 
-                        setEventForm({
+                        type="number"
 
-                          ...eventForm,
+                        min="0"
 
-                          minimum_age: e.target.value
+                        step="0.01"
 
-                        })
+                        placeholder="Ticket price (£)"
 
-                      }
+                        value={eventForm.ticket_price}
 
-                    />
+                        onChange={(e) =>
 
-                    <input
+                          setEventForm({
 
-                      style={fieldStyle}
+                            ...eventForm,
 
-                      type="number"
+                            ticket_price: e.target.value
 
-                      min="0"
+                          })
 
-                      placeholder="Maximum age (optional)"
+                        }
 
-                      value={eventForm.maximum_age}
+                      />
 
-                      onChange={(e) =>
+                      <input
 
-                        setEventForm({
+                        style={fieldStyle}
 
-                          ...eventForm,
+                        type="number"
 
-                          maximum_age: e.target.value
+                        min="0"
 
-                        })
+                        placeholder="Minimum age (optional)"
 
-                      }
+                        value={eventForm.minimum_age}
 
-                    />
+                        onChange={(e) =>
 
-                    <input
+                          setEventForm({
 
-                      style={fieldStyle}
+                            ...eventForm,
 
-                      type="url"
+                            minimum_age: e.target.value
 
-                      placeholder="Event website or booking link (optional)"
+                          })
 
-                      value={eventForm.website_url}
+                        }
 
-                      onChange={(e) =>
+                      />
 
-                        setEventForm({
+                      <input
 
-                          ...eventForm,
+                        style={fieldStyle}
 
-                          website_url: e.target.value
+                        type="number"
 
-                        })
+                        min="0"
 
-                      }
+                        placeholder="Maximum age (optional)"
 
-                    />
+                        value={eventForm.maximum_age}
 
-                    <button
+                        onChange={(e) =>
 
-                      className="hero-button"
+                          setEventForm({
 
-                      type="submit"
+                            ...eventForm,
 
-                      disabled={authLoading}
+                            maximum_age: e.target.value
 
-                    >
+                          })
 
-                      {authLoading
+                        }
 
-                        ? 'Submitting...'
+                      />
 
-                        : 'Submit event for approval'}
+                      <input
 
-                    </button>
+                        style={fieldStyle}
 
-                  </form>
+                        type="url"
+
+                        placeholder="Event website or booking link (optional)"
+
+                        value={eventForm.website_url}
+
+                        onChange={(e) =>
+
+                          setEventForm({
+
+                            ...eventForm,
+
+                            website_url: e.target.value
+
+                          })
+
+                        }
+
+                      />
+
+                      <button
+
+                        className="hero-button"
+
+                        type="submit"
+
+                        disabled={authLoading}
+
+                      >
+
+                        {authLoading
+
+                          ? 'Saving...'
+
+                          : editingEventId
+
+                          ? 'Save changes'
+
+                          : 'Submit event for approval'}
+
+                      </button>
+
+                      {editingEventId && (
+
+                        <button
+
+                          className="category"
+
+                          type="button"
+
+                          onClick={cancelEditEvent}
+
+                          disabled={authLoading}
+
+                          style={{ marginTop: '10px', marginLeft: '8px' }}
+
+                        >
+
+                          Cancel editing
+
+                        </button>
+
+                      )}
+
+                    </form>
+
+                  </div>
 
                 </>
 
