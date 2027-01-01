@@ -66,6 +66,8 @@ export default function App() {
 
   const [myEvents, setMyEvents] = useState([]);
 
+  const [adminEvents, setAdminEvents] = useState([]);
+
   const [payments, setPayments] = useState([]);
 
   const [paymentDetails, setPaymentDetails] = useState({});
@@ -104,19 +106,9 @@ export default function App() {
 
   const field = {
 
-    display: 'block',
+    display: 'block', width: '100%', padding: 12, marginBottom: 12,
 
-    width: '100%',
-
-    padding: 12,
-
-    marginBottom: 12,
-
-    border: '1px solid #ccc',
-
-    borderRadius: 8,
-
-    boxSizing: 'border-box',
+    border: '1px solid #ccc', borderRadius: 8, boxSizing: 'border-box',
 
     fontSize: 16
 
@@ -124,15 +116,9 @@ export default function App() {
 
   const panel = {
 
-    maxWidth: 760,
+    maxWidth: 760, margin: '25px auto', padding: 22,
 
-    margin: '25px auto',
-
-    padding: 22,
-
-    background: '#fff',
-
-    borderRadius: 14,
+    background: '#fff', borderRadius: 14,
 
     boxShadow: '0 2px 14px rgba(0,0,0,.08)'
 
@@ -158,13 +144,7 @@ export default function App() {
 
     if (showOrganiser) {
 
-      organiserRef.current?.scrollIntoView({
-
-        behavior: 'smooth',
-
-        block: 'start'
-
-      });
+      organiserRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
     }
 
@@ -176,11 +156,7 @@ export default function App() {
 
     const { data, error } = await supabase
 
-      .from('event_images')
-
-      .select('*')
-
-      .order('display_order');
+      .from('event_images').select('*').order('display_order');
 
     if (!error) setImages(data || []);
 
@@ -252,9 +228,7 @@ export default function App() {
 
       const { data, error } = await supabase
 
-        .from('events')
-
-        .select('*')
+        .from('events').select('*')
 
         .eq('organiser_id', profile.id)
 
@@ -270,21 +244,33 @@ export default function App() {
 
     }
 
-    if (admin || profile) {
+    if (admin) {
 
-      let q = supabase
+      const { data, error } = await supabase
 
-        .from('event_payments')
+        .from('events').select('*')
 
-        .select('*')
+        .eq('status', 'pending')
 
         .order('created_at', { ascending: false });
 
-      if (!admin && profile) {
+      if (error) setMessage(error.message);
 
-        q = q.eq('organiser_id', profile.id);
+      else setAdminEvents(data || []);
 
-      }
+    } else {
+
+      setAdminEvents([]);
+
+    }
+
+    if (admin || profile) {
+
+      let q = supabase.from('event_payments').select('*')
+
+        .order('created_at', { ascending: false });
+
+      if (!admin && profile) q = q.eq('organiser_id', profile.id);
 
       const { data, error } = await q;
 
@@ -312,7 +298,9 @@ export default function App() {
 
           admin && organiserIds.length
 
-            ? supabase.from('organisers').select('id,business_name,contact_email').in('id', organiserIds)
+            ? supabase.from('organisers')
+
+                .select('id,business_name,contact_email').in('id', organiserIds)
 
             : Promise.resolve({ data: [] })
 
@@ -386,6 +374,8 @@ export default function App() {
 
         setMyEvents([]);
 
+        setAdminEvents([]);
+
         setPayments([]);
 
         setPaymentDetails({});
@@ -409,6 +399,8 @@ export default function App() {
     } else {
 
       setMyEvents([]);
+
+      setAdminEvents([]);
 
       setPayments([]);
 
@@ -440,13 +432,9 @@ export default function App() {
 
     );
 
-  const coverFor = id =>
+  const coverFor = id => photosFor(id).find(x => x.is_cover) || photosFor(id)[0];
 
-    photosFor(id).find(x => x.is_cover) || photosFor(id)[0];
-
-  const paymentFor = id =>
-
-    payments.find(p => p.event_id === id);
+  const paymentFor = id => payments.find(p => p.event_id === id);
 
   function clearPhotos() {
 
@@ -544,25 +532,15 @@ export default function App() {
 
       const path = `${organiser.id}/${eventId}/${Date.now()}-${i}-${safe}`;
 
-      const { error } = await supabase.storage
+      const { error } = await supabase.storage.from('event-images').upload(path, f, {
 
-        .from('event-images')
+        cacheControl: '3600', upsert: false
 
-        .upload(path, f, {
-
-          cacheControl: '3600',
-
-          upsert: false
-
-        });
+      });
 
       if (error) throw error;
 
-      const { data } = supabase.storage
-
-        .from('event-images')
-
-        .getPublicUrl(path);
+      const { data } = supabase.storage.from('event-images').getPublicUrl(path);
 
       rows.push({
 
@@ -600,25 +578,15 @@ export default function App() {
 
         const path = decodeURIComponent(photo.image_url.split(marker)[1]);
 
-        const { error } = await supabase.storage
-
-          .from('event-images')
-
-          .remove([path]);
+        const { error } = await supabase.storage.from('event-images').remove([path]);
 
         if (error) throw error;
 
       }
 
-      const { error } = await supabase
+      const { error } = await supabase.from('event_images')
 
-        .from('event_images')
-
-        .delete()
-
-        .eq('id', photo.id)
-
-        .eq('event_id', photo.event_id);
+        .delete().eq('id', photo.id).eq('event_id', photo.event_id);
 
       if (error) throw error;
 
@@ -640,13 +608,9 @@ export default function App() {
 
     setBusy(true);
 
-    const a = await supabase
+    const a = await supabase.from('event_images')
 
-      .from('event_images')
-
-      .update({ is_cover: false })
-
-      .eq('event_id', photo.event_id);
+      .update({ is_cover: false }).eq('event_id', photo.event_id);
 
     if (a.error) {
 
@@ -654,15 +618,9 @@ export default function App() {
 
     } else {
 
-      const b = await supabase
+      const b = await supabase.from('event_images')
 
-        .from('event_images')
-
-        .update({ is_cover: true })
-
-        .eq('id', photo.id)
-
-        .eq('event_id', photo.event_id);
+        .update({ is_cover: true }).eq('id', photo.id).eq('event_id', photo.event_id);
 
       if (b.error) {
 
@@ -722,11 +680,7 @@ export default function App() {
 
     setMessage('Editing: ' + e.title);
 
-    document.getElementById('event-form')?.scrollIntoView({
-
-      behavior: 'smooth'
-
-    });
+    document.getElementById('event-form')?.scrollIntoView({ behavior: 'smooth' });
 
   }
 
@@ -736,15 +690,9 @@ export default function App() {
 
     setBusy(true);
 
-    const { error } = await supabase
+    const { error } = await supabase.from('events')
 
-      .from('events')
-
-      .delete()
-
-      .eq('id', id)
-
-      .eq('organiser_id', organiser.id);
+      .delete().eq('id', id).eq('organiser_id', organiser.id);
 
     if (error) {
 
@@ -763,8 +711,7 @@ export default function App() {
     setBusy(false);
 
   }
-
-  async function authSubmit(e) {
+    async function authSubmit(e) {
 
     e.preventDefault();
 
@@ -776,13 +723,7 @@ export default function App() {
 
       if (authMode === 'signup') {
 
-        const { data, error } = await supabase.auth.signUp({
-
-          email,
-
-          password
-
-        });
+        const { data, error } = await supabase.auth.signUp({ email, password });
 
         if (error) throw error;
 
@@ -828,9 +769,7 @@ export default function App() {
 
         const { data, error } = await supabase.auth.signInWithPassword({
 
-          email,
-
-          password
+          email, password
 
         });
 
@@ -862,9 +801,7 @@ export default function App() {
 
     setAuthLoading(true);
 
-    const { data, error } = await supabase
-
-      .from('organisers')
+    const { data, error } = await supabase.from('organisers')
 
       .insert({
 
@@ -911,6 +848,8 @@ export default function App() {
     setIsAdmin(false);
 
     setMyEvents([]);
+
+    setAdminEvents([]);
 
     setPayments([]);
 
@@ -988,9 +927,7 @@ export default function App() {
 
       if (editingId) {
 
-        const { data, error } = await supabase
-
-          .from('events')
+        const { data, error } = await supabase.from('events')
 
           .update(payload)
 
@@ -1008,9 +945,7 @@ export default function App() {
 
       } else {
 
-        const { data, error } = await supabase
-
-          .from('events')
+        const { data, error } = await supabase.from('events')
 
           .insert(payload)
 
@@ -1022,49 +957,11 @@ export default function App() {
 
         saved = data;
 
-        const ref = 'FDO-' + (
-
-          window.crypto?.randomUUID
-
-            ? crypto.randomUUID().replace(/-/g, '').slice(0, 10)
-
-            : Math.random().toString(36).slice(2, 12)
-
-        ).toUpperCase();
-
-        const { error: paymentError } = await supabase
-
-          .from('event_payments')
-
-          .insert({
-
-            event_id: saved.id,
-
-            organiser_id: organiser.id,
-
-            amount_pence: 1000,
-
-            currency: 'GBP',
-
-            payment_reference: ref,
-
-            status: 'pending',
-
-            paid_at: null
-
-          });
-
-        if (paymentError) {
-
-          throw new Error(
-
-            `Event saved, but its payment record could not be created: ${paymentError.message}. Please contact support and do not submit the event again.`
-
-          );
-
-        }
-
       }
+
+      // Standard event listings are free.
+
+      // No event_payments record is created for a standard listing.
 
       await uploadPhotos(saved.id);
 
@@ -1074,7 +971,7 @@ export default function App() {
 
           ? 'Your event has been updated.'
 
-          : 'Event submitted. The £10 payment is pending and the event must be approved before it appears publicly.'
+          : 'Your event has been submitted for approval. Your standard listing is FREE!'
 
       );
 
@@ -1092,7 +989,7 @@ export default function App() {
 
       setMessage(
 
-        'There was a problem saving your event or payment: ' +
+        'There was a problem saving your event: ' +
 
         (err.message || 'Unknown error')
 
@@ -1108,6 +1005,76 @@ export default function App() {
 
   }
 
+  // Approve a free event directly from the admin review list.
+
+  async function approveFreeEvent(eventId) {
+
+    if (!isAdmin) return;
+
+    setBusy(true);
+
+    setMessage('');
+
+    const { error } = await supabase.from('events')
+
+      .update({ status: 'approved' })
+
+      .eq('id', eventId);
+
+    if (error) {
+
+      setMessage(error.message);
+
+    } else {
+
+      setMessage('Event approved and published.');
+
+      await loadDashboard();
+
+      await loadPublic();
+
+    }
+
+    setBusy(false);
+
+  }
+
+  // Reject a submitted event without deleting it.
+
+  async function rejectEvent(eventId) {
+
+    if (!isAdmin) return;
+
+    if (!window.confirm('Are you sure you want to reject this event?')) return;
+
+    setBusy(true);
+
+    setMessage('');
+
+    const { error } = await supabase.from('events')
+
+      .update({ status: 'rejected' })
+
+      .eq('id', eventId);
+
+    if (error) {
+
+      setMessage(error.message);
+
+    } else {
+
+      setMessage('Event rejected.');
+
+      await loadDashboard();
+
+    }
+
+    setBusy(false);
+
+  }
+
+  // Retained for any older payment records and future paid promotions.
+
   async function markPaid(payment) {
 
     if (!isAdmin) return;
@@ -1116,9 +1083,7 @@ export default function App() {
 
     setMessage('');
 
-    const { error } = await supabase
-
-      .from('event_payments')
+    const { error } = await supabase.from('event_payments')
 
       .update({
 
@@ -1136,7 +1101,7 @@ export default function App() {
 
     } else {
 
-      setMessage('Payment marked as received. You can now approve the event.');
+      setMessage('Payment marked as received.');
 
       await loadDashboard();
 
@@ -1146,6 +1111,8 @@ export default function App() {
 
   }
 
+  // Legacy payment approval is retained separately from free event approval.
+
   async function approveEvent(payment) {
 
     if (!isAdmin || payment.status !== 'paid') return;
@@ -1154,9 +1121,7 @@ export default function App() {
 
     setMessage('');
 
-    const { error } = await supabase
-
-      .from('events')
+    const { error } = await supabase.from('events')
 
       .update({ status: 'approved' })
 
@@ -1586,13 +1551,13 @@ export default function App() {
 
                 }}>
 
-                  <h2>Administrator payment dashboard</h2>
+                  <h2>Administrator event approval</h2>
 
                   <p>
 
-                    Review business payments and approve events once payment
+                    Standard event listings are free. Review submitted events
 
-                    has been confirmed.
+                    here and approve them before they appear on the website.
 
                   </p>
 
@@ -1606,13 +1571,135 @@ export default function App() {
 
                   >
 
-                    Refresh payments
+                    Refresh events
+
+                  </button>
+
+                  {adminEvents.length === 0 ? (
+
+                    <p>There are no events waiting for approval.</p>
+
+                  ) : (
+
+                    adminEvents.map(ev => (
+
+                      <div
+
+                        key={ev.id}
+
+                        style={{
+
+                          border: '1px solid #ddd',
+
+                          borderRadius: 10,
+
+                          padding: 12,
+
+                          marginTop: 12
+
+                        }}
+
+                      >
+
+                        <h3>{ev.title}</h3>
+
+                        <p>📍 {ev.town}{ev.county ? `, ${ev.county}` : ''}</p>
+
+                        <p>📅 {dateText(ev.start_date)}</p>
+
+                        <p>
+
+                          Status: <strong>{ev.status}</strong>
+
+                        </p>
+
+                        <p>
+
+                          <strong>Listing fee:</strong> FREE
+
+                        </p>
+
+                        <button
+
+                          style={btn}
+
+                          disabled={busy}
+
+                          onClick={() => approveFreeEvent(ev.id)}
+
+                        >
+
+                          Approve event
+
+                        </button>
+
+                        <button
+
+                          style={btn}
+
+                          disabled={busy}
+
+                          onClick={() => rejectEvent(ev.id)}
+
+                        >
+
+                          Reject event
+
+                        </button>
+
+                      </div>
+
+                    ))
+
+                  )}
+
+                </section>
+
+              )}
+
+              {isAdmin && (
+
+                <section style={{
+
+                  border: '1px solid #cbd5e1',
+
+                  borderRadius: 12,
+
+                  padding: 16,
+
+                  margin: '16px 0'
+
+                }}>
+
+                  <h2>Older payment records / future promotions</h2>
+
+                  <p>
+
+                    Standard listings are free. This section retains older
+
+                    payment records and can be used for optional paid promotions
+
+                    in the future.
+
+                  </p>
+
+                  <button
+
+                    style={btn}
+
+                    onClick={() => loadDashboard()}
+
+                    disabled={busy}
+
+                  >
+
+                    Refresh payment records
 
                   </button>
 
                   {payments.length === 0 ? (
 
-                    <p>No payment records found.</p>
+                    <p>No older payment records found.</p>
 
                   ) : (
 
@@ -1676,9 +1763,7 @@ export default function App() {
 
                           <p>
 
-                            <strong>Event status:</strong>{' '}
-
-                            {ev.status || 'Unknown'}
+                            <strong>Event status:</strong> {ev.status || 'Unknown'}
 
                           </p>
 
@@ -1739,8 +1824,7 @@ export default function App() {
                 </section>
 
               )}
-
-              {!organiser ? (
+                         {!organiser ? (
 
                 <>
 
@@ -1808,6 +1892,50 @@ export default function App() {
 
                   <p>{organiser.contact_email}</p>
 
+                  {organiser.founding_organiser_number != null && (
+
+                    <p style={{
+
+                      display: 'inline-block',
+
+                      background: '#eff6ff',
+
+                      color: '#1d4ed8',
+
+                      padding: '8px 12px',
+
+                      borderRadius: 8,
+
+                      fontWeight: 'bold'
+
+                    }}>
+
+                      🏆 Founding Organiser #{organiser.founding_organiser_number}
+
+                    </p>
+
+                  )}
+
+                  <p style={{
+
+                    background: '#f0fdf4',
+
+                    padding: 12,
+
+                    borderRadius: 8,
+
+                    marginTop: 12
+
+                  }}>
+
+                    🎉 Standard event listings are FREE!
+
+                    Submit your events for approval at no cost.
+
+                    Optional paid promotions may be introduced in the future.
+
+                  </p>
+
                   <h3>Your events</h3>
 
                   <button
@@ -1830,247 +1958,209 @@ export default function App() {
 
                   ) : (
 
-                    myEvents.map(ev => {
+                    myEvents.map(ev => (
 
-                      const pay = paymentFor(ev.id);
+                      <div
 
-                      return (
+                        key={ev.id}
 
-                        <div
+                        style={{
 
-                          key={ev.id}
+                          border: '1px solid #ddd',
 
-                          style={{
+                          borderRadius: 10,
 
-                            border: '1px solid #ddd',
+                          padding: 14,
 
-                            borderRadius: 10,
+                          marginTop: 12
 
-                            padding: 14,
+                        }}
 
-                            marginTop: 12
+                      >
 
-                          }}
+                        <h4>{ev.title}</h4>
 
-                        >
+                        <p>📍 {ev.town}</p>
 
-                          <h4>{ev.title}</h4>
+                        <p>📅 {dateText(ev.start_date)}</p>
 
-                          <p>📍 {ev.town}</p>
+                        <p>
 
-                          <p>📅 {dateText(ev.start_date)}</p>
+                          Status: <strong>{ev.status}</strong>
+
+                        </p>
+
+                        {ev.status === 'approved' && (
+
+                          <span style={{ color: 'green' }}>
+
+                            Your event is live on the website.
+
+                          </span>
+
+                        )}
+
+                        {ev.status === 'pending' && (
+
+                          <p>Your free event is waiting for administrator approval.</p>
+
+                        )}
+
+                        {ev.status === 'rejected' && (
+
+                          <p>Your event was not approved. Please contact us if you need help.</p>
+
+                        )}
+
+                        <div style={{
+
+                          background: '#f8fafc',
+
+                          padding: 10,
+
+                          borderRadius: 8,
+
+                          marginTop: 10
+
+                        }}>
+
+                          <strong>Event listing fee: FREE</strong>
 
                           <p>
 
-                            Status: <strong>{ev.status}</strong>
+                            No payment is required for a standard event listing.
 
                           </p>
 
-                          {ev.status === 'approved' && (
+                          {paymentFor(ev.id) && (
 
-                            <span style={{ color: 'green' }}>
+                            <p>
 
-                              Your event is live on the website.
+                              Older payment record: {paymentFor(ev.id).status.toUpperCase()}
 
-                            </span>
-
-                          )}
-
-                          <div style={{
-
-                            background: '#f8fafc',
-
-                            padding: 10,
-
-                            borderRadius: 8,
-
-                            marginTop: 10
-
-                          }}>
-
-                            <strong>Event listing fee: £10.00</strong>
-
-                            {pay ? (
-
-                              <>
-
-                                <p>
-
-                                  Payment status:{' '}
-
-                                  <strong>{pay.status.toUpperCase()}</strong>
-
-                                </p>
-
-                                <p>
-
-                                  Payment reference:{' '}
-
-                                  <strong>{pay.payment_reference}</strong>
-
-                                </p>
-
-                                {pay.status === 'pending' && (
-
-                                  <p>
-
-                                    Bank transfer details will be added before
-
-                                    launch. Please do not send payment until
-
-                                    the payment instructions are confirmed.
-
-                                  </p>
-
-                                )}
-
-                                {pay.status === 'paid' && (
-
-                                  <p>
-
-                                    Payment received. Your event is awaiting
-
-                                    administrator approval if it is not already live.
-
-                                  </p>
-
-                                )}
-
-                              </>
-
-                            ) : (
-
-                              <p>
-
-                                Payment record not found. Please contact support;
-
-                                do not submit this event again.
-
-                              </p>
-
-                            )}
-
-                          </div>
-
-                          <div style={{
-
-                            display: 'grid',
-
-                            gridTemplateColumns: 'repeat(auto-fill,minmax(90px,1fr))',
-
-                            gap: 8,
-
-                            marginTop: 12
-
-                          }}>
-
-                            {photosFor(ev.id).map(photo => (
-
-                              <div key={photo.id}>
-
-                                <img
-
-                                  src={photo.image_url}
-
-                                  alt="Event"
-
-                                  style={{
-
-                                    width: '100%',
-
-                                    height: 85,
-
-                                    objectFit: 'cover',
-
-                                    borderRadius: 8,
-
-                                    border: photo.is_cover
-
-                                      ? '3px solid #2563eb'
-
-                                      : '1px solid #ddd'
-
-                                  }}
-
-                                />
-
-                                {photo.is_cover && <small>⭐ Cover photo</small>}
-
-                                <button
-
-                                  style={btn}
-
-                                  onClick={() => makeCover(photo)}
-
-                                  disabled={busy}
-
-                                >
-
-                                  Make cover
-
-                                </button>
-
-                                <button
-
-                                  style={btn}
-
-                                  onClick={() => removePhoto(photo)}
-
-                                  disabled={busy}
-
-                                >
-
-                                  Delete photo
-
-                                </button>
-
-                              </div>
-
-                            ))}
-
-                          </div>
-
-                          {(ev.status === 'pending' || ev.status === 'draft') && (
-
-                            <>
-
-                              <button
-
-                                style={btn}
-
-                                onClick={() => editEvent(ev)}
-
-                                disabled={busy || authLoading}
-
-                              >
-
-                                Edit event
-
-                              </button>
-
-                              <button
-
-                                style={btn}
-
-                                onClick={() => deleteEvent(ev.id)}
-
-                                disabled={busy || authLoading}
-
-                              >
-
-                                Delete event
-
-                              </button>
-
-                            </>
+                            </p>
 
                           )}
 
                         </div>
 
-                      );
+                        <div style={{
 
-                    })
+                          display: 'grid',
+
+                          gridTemplateColumns: 'repeat(auto-fill,minmax(90px,1fr))',
+
+                          gap: 8,
+
+                          marginTop: 12
+
+                        }}>
+
+                          {photosFor(ev.id).map(photo => (
+
+                            <div key={photo.id}>
+
+                              <img
+
+                                src={photo.image_url}
+
+                                alt="Event"
+
+                                style={{
+
+                                  width: '100%',
+
+                                  height: 85,
+
+                                  objectFit: 'cover',
+
+                                  borderRadius: 8,
+
+                                  border: photo.is_cover
+
+                                    ? '3px solid #2563eb'
+
+                                    : '1px solid #ddd'
+
+                                }}
+
+                              />
+
+                              {photo.is_cover && <small>⭐ Cover photo</small>}
+
+                              <button
+
+                                style={btn}
+
+                                onClick={() => makeCover(photo)}
+
+                                disabled={busy}
+
+                              >
+
+                                Make cover
+
+                              </button>
+
+                              <button
+
+                                style={btn}
+
+                                onClick={() => removePhoto(photo)}
+
+                                disabled={busy}
+
+                              >
+
+                                Delete photo
+
+                              </button>
+
+                            </div>
+
+                          ))}
+
+                        </div>
+
+                        {(ev.status === 'pending' || ev.status === 'draft' || ev.status === 'rejected') && (
+
+                          <>
+
+                            <button
+
+                              style={btn}
+
+                              onClick={() => editEvent(ev)}
+
+                              disabled={busy || authLoading}
+
+                            >
+
+                              Edit event
+
+                            </button>
+
+                            <button
+
+                              style={btn}
+
+                              onClick={() => deleteEvent(ev.id)}
+
+                              disabled={busy || authLoading}
+
+                            >
+
+                              Delete event
+
+                            </button>
+
+                          </>
+
+                        )}
+
+                      </div>
+
+                    ))
 
                   )}
 
@@ -2294,7 +2384,7 @@ export default function App() {
 
                             ? 'Save changes'
 
-                            : 'Submit event for approval (£10 fee)'}
+                            : 'Submit event for approval – FREE'}
 
                       </button>
 
@@ -2628,6 +2718,8 @@ export default function App() {
 
           organiser account and submit your event for approval.
 
+          Standard listings are FREE.
+
         </p>
 
         <button
@@ -2666,4 +2758,4 @@ export default function App() {
 
   );
 
-}
+}   
