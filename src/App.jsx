@@ -158,12 +158,111 @@ setLoading(false);
 
   }
   
-  if (selectedEvent) {
-  const eventCategory = categories.find(
-    (item) => item.id === selectedEvent.category_id
-  );
+  
 
-  return (
+  if (selectedEvent) {
+
+    const eventCategory = categories.find(
+
+      (item) => item.id === selectedEvent.category_id
+
+    );
+
+    const selectedImage = eventImages.find(
+
+      (image) => image.event_id === selectedEvent.id
+
+    );
+
+    return (
+
+      <main className="app">
+
+        <section className="discover">
+
+          <button
+
+            className="category"
+
+            onClick={() => setSelectedEvent(null)}
+
+          >
+
+            ← Back to all events
+
+          </button>
+
+          <div className="event-picture">
+
+            {selectedImage ? (
+
+              <img
+
+                src={selectedImage.image_url}
+
+                alt={selectedEvent.title}
+
+                style={{
+
+                  width: '100%',
+
+                  height: '220px',
+
+                  objectFit: 'cover',
+
+                  borderRadius: '12px'
+
+                }}
+
+              />
+
+            ) : (
+
+              <span className="event-picture-icon">
+
+                {eventCategory?.icon || '🎉'}
+
+              </span>
+
+            )}
+
+          </div>
+
+          <div className="event-details">
+
+            <span className="event-category">
+
+              {eventCategory?.name || 'Family activity'}
+
+            </span>
+
+            <h1>{selectedEvent.title}</h1>
+
+            <p>{selectedEvent.description}</p>
+
+            <p>📍 {selectedEvent.town}, {selectedEvent.county}</p>
+
+            <p>📅 {formatDate(selectedEvent.start_date)}</p>
+
+            <h2>{formatPrice(selectedEvent.ticket_price)}</h2>
+
+            <p>
+
+              Ages {selectedEvent.minimum_age ?? 'All'}–
+
+              {selectedEvent.maximum_age ?? 'All'}
+
+            </p>
+
+          </div>
+
+        </section>
+
+      </main>
+
+    );
+
+  }
     <main className="app">
       <section className="discover">
         <button
