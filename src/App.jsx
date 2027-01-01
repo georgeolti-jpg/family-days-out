@@ -1,3 +1,5 @@
+
+
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { createClient } from '@supabase/supabase-js';
@@ -6,43 +8,21 @@ const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 
 const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
-const supabase =
+const supabase = supabaseUrl && supabaseKey
 
-  supabaseUrl && supabaseKey
+  ? createClient(supabaseUrl, supabaseKey)
 
-    ? createClient(supabaseUrl, supabaseKey)
-
-    : null;
+  : null;
 
 const emptyEventForm = {
 
-  title: '',
+  title: '', description: '', category_id: '', venue_name: '',
 
-  description: '',
+  address: '', town: '', county: '', postcode: '', start_date: '',
 
-  category_id: '',
+  end_date: '', ticket_price: '0', minimum_age: '',
 
-  venue_name: '',
-
-  address: '',
-
-  town: '',
-
-  county: '',
-
-  postcode: '',
-
-  start_date: '',
-
-  end_date: '',
-
-  ticket_price: '0',
-
-  minimum_age: '',
-
-  maximum_age: '',
-
-  website_url: ''
+  maximum_age: '', website_url: ''
 
 };
 
@@ -94,25 +74,37 @@ export default function App() {
 
   const [website, setWebsite] = useState('');
 
-  const organiserRef = React.useRef(null);
-
   const [eventForm, setEventForm] = useState(emptyEventForm);
+
+  const [selectedImageFile, setSelectedImageFile] = useState(null);
+
+  const [imagePreview, setImagePreview] = useState('');
+
+  const organiserRef = React.useRef(null);
 
   useEffect(() => {
 
     if (showOrganiser && organiserRef.current) {
 
-      organiserRef.current.scrollIntoView({
-
-        behavior: 'smooth',
-
-        block: 'start'
-
-      });
+      organiserRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
     }
 
   }, [showOrganiser]);
+
+  useEffect(() => {
+
+    return () => {
+
+      if (imagePreview && imagePreview.startsWith('blob:')) {
+
+        URL.revokeObjectURL(imagePreview);
+
+      }
+
+    };
+
+  }, [imagePreview]);
 
   async function loadMyEvents() {
 
@@ -130,15 +122,9 @@ export default function App() {
 
       .order('created_at', { ascending: false });
 
-    if (error) {
+    if (error) setAuthMessage(error.message);
 
-      setAuthMessage(error.message);
-
-    } else {
-
-      setMyEvents(data || []);
-
-    }
+    else setMyEvents(data || []);
 
     setDashboardLoading(false);
 
@@ -148,13 +134,7 @@ export default function App() {
 
     if (!supabase) return;
 
-    const confirmed = window.confirm(
-
-      'Are you sure you want to delete this event?'
-
-    );
-
-    if (!confirmed) return;
+    if (!window.confirm('Are you sure you want to delete this event?')) return;
 
     setDashboardLoading(true);
 
@@ -190,11 +170,7 @@ export default function App() {
 
     const date = new Date(value);
 
-    const localDate = new Date(
-
-      date.getTime() - date.getTimezoneOffset() * 60000
-
-    );
+    const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
 
     return localDate.toISOString().slice(0, 16);
 
@@ -236,6 +212,12 @@ export default function App() {
 
     });
 
+    setSelectedImageFile(null);
+
+    const existingImage = eventImages.find(img => img.event_id === event.id);
+
+    setImagePreview(existingImage?.image_url || '');
+
     setAuthMessage('Editing: ' + event.title);
 
     document.getElementById('event-form')?.scrollIntoView({
@@ -254,7 +236,119 @@ export default function App() {
 
     setEventForm(emptyEventForm);
 
+    setSelectedImageFile(null);
+
+    setImagePreview('');
+
     setAuthMessage('Editing cancelled.');
+
+  }
+
+  function handleImageChange(event) {
+
+    const file = event.target.files?.[0];
+
+    if (!file) return;
+
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+
+      setAuthMessage('Please choose a JPG, PNG or WebP image.');
+
+      event.target.value = '';
+
+      return;
+
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+
+      setAuthMessage('Your image must be smaller than 5MB.');
+
+      event.target.value = '';
+
+      return;
+
+    }
+
+    setSelectedImageFile(file);
+
+    setImagePreview(URL.createObjectURL(file));
+
+    setAuthMessage('');
+
+  }
+
+  async function uploadEventImage(eventId) {
+
+    if (!selectedImageFile || !supabase || !organiser) return null;
+
+    const safeName = selectedImageFile.name.replace(/[^a-zA-Z0-9.-]/g, '-');
+
+    const filePath = `${organiser.id}/${eventId}/${Date.now()}-${safeName}`;
+
+    const { error: uploadError } = await supabase.storage
+
+      .from('event-images')
+
+      .upload(filePath, selectedImageFile, {
+
+        cacheControl: '3600',
+
+        upsert: false
+
+      });
+
+    if (uploadError) throw uploadError;
+
+    const { data: publicData } = supabase.storage
+
+      .from('event-images')
+
+      .getPublicUrl(filePath);
+
+    const imageUrl = publicData.publicUrl;
+
+    const { error: deleteError } = await supabase
+
+      .from('event_images')
+
+      .delete()
+
+      .eq('event_id', eventId);
+
+    if (deleteError) throw deleteError;
+
+    const { error: insertError } = await supabase
+
+      .from('event_images')
+
+      .insert({
+
+        event_id: eventId,
+
+        image_url: imageUrl,
+
+        display_order: 0
+
+      });
+
+    if (insertError) throw insertError;
+
+    return { event_id: eventId, image_url: imageUrl, display_order: 0 };
+
+  }
+
+  async function refreshPublicImages() {
+
+    const { data, error } = await supabase
+
+      .from('event_images')
+
+      .select('*')
+
+      .order('display_order');
+
+    if (!error) setEventImages(data || []);
 
   }
 
@@ -272,67 +366,29 @@ export default function App() {
 
       }
 
-      const [eventResult, categoryResult, imageResult] =
+      const [eventResult, categoryResult, imageResult] = await Promise.all([
 
-        await Promise.all([
+        supabase.from('events').select('*')
 
-          supabase
+          .eq('status', 'approved').order('start_date', { ascending: true }),
 
-            .from('events')
+        supabase.from('categories').select('*').order('name'),
 
-            .select('*')
+        supabase.from('event_images').select('*').order('display_order')
 
-            .eq('status', 'approved')
+      ]);
 
-            .order('start_date', { ascending: true }),
+      if (eventResult.error) setError(eventResult.error.message);
 
-          supabase
+      else setEvents(eventResult.data || []);
 
-            .from('categories')
+      if (categoryResult.error) setError(categoryResult.error.message);
 
-            .select('*')
-
-            .order('name'),
-
-          supabase
-
-            .from('event_images')
-
-            .select('*')
-
-            .order('display_order')
-
-        ]);
-
-      if (eventResult.error) {
-
-        setError(eventResult.error.message);
-
-      } else {
-
-        setEvents(eventResult.data || []);
-
-      }
-
-      if (categoryResult.error) {
-
-        setError(categoryResult.error.message);
-
-      } else {
-
-        setCategories(categoryResult.data || []);
-
-      }
+      else setCategories(categoryResult.data || []);
 
       if (imageResult.error) {
 
-        console.error(
-
-          'Error loading event images:',
-
-          imageResult.error.message
-
-        );
+        console.error('Error loading event images:', imageResult.error.message);
 
       } else {
 
@@ -382,11 +438,7 @@ export default function App() {
 
       setUser(currentUser);
 
-      if (currentUser) {
-
-        loadOrganiser(currentUser.id);
-
-      }
+      if (currentUser) loadOrganiser(currentUser.id);
 
     });
 
@@ -422,35 +474,25 @@ export default function App() {
 
   useEffect(() => {
 
-    if (organiser) {
+    if (organiser) loadMyEvents();
 
-      loadMyEvents();
-
-    } else {
-
-      setMyEvents([]);
-
-    }
+    else setMyEvents([]);
 
   }, [organiser]);
 
   const visibleEvents = useMemo(() => {
 
-    return events.filter((event) => {
+    return events.filter(event => {
 
       const matchesSearch =
 
         `${event.title} ${event.town} ${event.county} ${event.description || ''}`
 
-          .toLowerCase()
-
-          .includes(search.toLowerCase());
+          .toLowerCase().includes(search.toLowerCase());
 
       const matchesCategory =
 
-        category === 'All' ||
-
-        String(event.category_id) === String(category);
+        category === 'All' || String(event.category_id) === String(category);
 
       return matchesSearch && matchesCategory;
 
@@ -460,11 +502,11 @@ export default function App() {
 
   function toggleFavourite(id) {
 
-    setFavourites((current) =>
+    setFavourites(current =>
 
       current.includes(id)
 
-        ? current.filter((item) => item !== id)
+        ? current.filter(item => item !== id)
 
         : [...current, id]
 
@@ -478,11 +520,7 @@ export default function App() {
 
     return new Date(value).toLocaleDateString('en-GB', {
 
-      day: 'numeric',
-
-      month: 'short',
-
-      year: 'numeric'
+      day: 'numeric', month: 'short', year: 'numeric'
 
     });
 
@@ -490,11 +528,7 @@ export default function App() {
 
   function formatPrice(value) {
 
-    return Number(value) === 0
-
-      ? 'Free'
-
-      : `£${Number(value).toFixed(2)}`;
+    return Number(value) === 0 ? 'Free' : `£${Number(value).toFixed(2)}`;
 
   }
 
@@ -512,23 +546,13 @@ export default function App() {
 
       if (authMode === 'signup') {
 
-        const { data, error } = await supabase.auth.signUp({
-
-          email,
-
-          password
-
-        });
+        const { data, error } = await supabase.auth.signUp({ email, password });
 
         if (error) throw error;
 
         if (!data.session || !data.user) {
 
-          setAuthMessage(
-
-            'Your account has been created. Please check your email to confirm your account, then log in.'
-
-          );
+          setAuthMessage('Your account has been created. Please check your email to confirm your account, then log in.');
 
           return;
 
@@ -566,13 +590,7 @@ export default function App() {
 
       } else {
 
-        const { data, error } = await supabase.auth.signInWithPassword({
-
-          email,
-
-          password
-
-        });
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
         if (error) throw error;
 
@@ -592,15 +610,7 @@ export default function App() {
 
         setOrganiser(profile);
 
-        setAuthMessage(
-
-          profile
-
-            ? 'Welcome back!'
-
-            : 'Your account is ready. Please complete your business profile.'
-
-        );
+        setAuthMessage(profile ? 'Welcome back!' : 'Your account is ready. Please complete your business profile.');
 
       }
 
@@ -648,11 +658,9 @@ export default function App() {
 
       .single();
 
-    if (error) {
+    if (error) setAuthMessage(error.message);
 
-      setAuthMessage(error.message);
-
-    } else {
+    else {
 
       setOrganiser(data);
 
@@ -732,55 +740,63 @@ export default function App() {
 
       ticket_price: Number(eventForm.ticket_price || 0),
 
-      minimum_age: eventForm.minimum_age
+      minimum_age: eventForm.minimum_age ? Number(eventForm.minimum_age) : null,
 
-        ? Number(eventForm.minimum_age)
-
-        : null,
-
-      maximum_age: eventForm.maximum_age
-
-        ? Number(eventForm.maximum_age)
-
-        : null,
+      maximum_age: eventForm.maximum_age ? Number(eventForm.maximum_age) : null,
 
       website_url: eventForm.website_url || null
 
     };
 
-    let result;
+    try {
 
-    if (editingEventId) {
+      let savedEvent;
 
-      result = await supabase
+      if (editingEventId) {
 
-        .from('events')
+        const { data, error } = await supabase
 
-        .update(newEvent)
+          .from('events')
 
-        .eq('id', editingEventId)
+          .update(newEvent)
 
-        .eq('organiser_id', organiser.id)
+          .eq('id', editingEventId)
 
-        .select()
+          .eq('organiser_id', organiser.id)
 
-        .single();
+          .select()
 
-    } else {
+          .single();
 
-      result = await supabase
+        if (error) throw error;
 
-        .from('events')
+        savedEvent = data;
 
-        .insert(newEvent);
+      } else {
 
-    }
+        const { data, error } = await supabase
 
-    if (result.error) {
+          .from('events')
 
-      setAuthMessage(result.error.message);
+          .insert(newEvent)
 
-    } else {
+          .select()
+
+          .single();
+
+        if (error) throw error;
+
+        savedEvent = data;
+
+      }
+
+      if (selectedImageFile) {
+
+        await uploadEventImage(savedEvent.id);
+
+        await refreshPublicImages();
+
+      }
 
       setAuthMessage(
 
@@ -795,6 +811,16 @@ export default function App() {
       setEditingEventId(null);
 
       setEventForm(emptyEventForm);
+
+      setSelectedImageFile(null);
+
+      setImagePreview('');
+
+      await loadMyEvents();
+
+    } catch (err) {
+
+      setAuthMessage('Event saved, but there was a problem uploading the photo or saving the image: ' + (err.message || 'Unknown error'));
 
       await loadMyEvents();
 
@@ -844,17 +870,9 @@ export default function App() {
 
   if (selectedEvent) {
 
-    const eventCategory = categories.find(
+    const eventCategory = categories.find(item => item.id === selectedEvent.category_id);
 
-      (item) => item.id === selectedEvent.category_id
-
-    );
-
-    const selectedImage = eventImages.find(
-
-      (image) => image.event_id === selectedEvent.id
-
-    );
+    const selectedImage = eventImages.find(img => img.event_id === selectedEvent.id);
 
     return (
 
@@ -862,13 +880,7 @@ export default function App() {
 
         <section className="discover">
 
-          <button
-
-            className="category"
-
-            onClick={() => setSelectedEvent(null)}
-
-          >
+          <button className="category" onClick={() => setSelectedEvent(null)}>
 
             ← Back to all events
 
@@ -878,33 +890,13 @@ export default function App() {
 
             {selectedImage ? (
 
-              <img
+              <img src={selectedImage.image_url} alt={selectedEvent.title}
 
-                src={selectedImage.image_url}
-
-                alt={selectedEvent.title}
-
-                style={{
-
-                  width: '100%',
-
-                  height: '220px',
-
-                  objectFit: 'cover',
-
-                  borderRadius: '12px'
-
-                }}
-
-              />
+                style={{ width: '100%', height: '220px', objectFit: 'cover', borderRadius: '12px' }} />
 
             ) : (
 
-              <span className="event-picture-icon">
-
-                {eventCategory?.icon || '🎉'}
-
-              </span>
+              <span className="event-picture-icon">{eventCategory?.icon || '🎉'}</span>
 
             )}
 
@@ -912,11 +904,7 @@ export default function App() {
 
           <div className="event-details">
 
-            <span className="event-category">
-
-              {eventCategory?.name || 'Family activity'}
-
-            </span>
+            <span className="event-category">{eventCategory?.name || 'Family activity'}</span>
 
             <h1>{selectedEvent.title}</h1>
 
@@ -928,33 +916,11 @@ export default function App() {
 
             <h2>{formatPrice(selectedEvent.ticket_price)}</h2>
 
-            <p>
-
-              Ages {selectedEvent.minimum_age ?? 'All'}–
-
-              {selectedEvent.maximum_age ?? 'All'}
-
-            </p>
+            <p>Ages {selectedEvent.minimum_age ?? 'All'}–{selectedEvent.maximum_age ?? 'All'}</p>
 
             {selectedEvent.website_url && (
 
-              <p>
-
-                <a
-
-                  href={selectedEvent.website_url}
-
-                  target="_blank"
-
-                  rel="noreferrer"
-
-                >
-
-                  Visit event website / booking
-
-                </a>
-
-              </p>
+              <p><a href={selectedEvent.website_url} target="_blank" rel="noreferrer">Visit event website / booking</a></p>
 
             )}
 
@@ -974,27 +940,15 @@ export default function App() {
 
       <header className="topbar">
 
-        <a className="brand" href="#">
+        <a className="brand" href="#"><span className="brand-icon">💙</span> Family Days Out</a>
 
-          <span className="brand-icon">💙</span>
+        <button className="category" onClick={() => {
 
-          Family Days Out
+          setShowOrganiser(!showOrganiser);
 
-        </a>
+          setAuthMessage('');
 
-        <button
-
-          className="category"
-
-          onClick={() => {
-
-            setShowOrganiser(!showOrganiser);
-
-            setAuthMessage('');
-
-          }}
-
-        >
+        }}>
 
           {user ? 'Organiser area' : 'Organiser login'}
 
@@ -1010,25 +964,9 @@ export default function App() {
 
             <>
 
-              <h2>
+              <h2>{authMode === 'signup' ? 'Create an organiser account' : 'Welcome back'}</h2>
 
-                {authMode === 'signup'
-
-                  ? 'Create an organiser account'
-
-                  : 'Welcome back'}
-
-              </h2>
-
-              <p>
-
-                {authMode === 'signup'
-
-                  ? 'Register your business to advertise family events and activities.'
-
-                  : 'Log in to manage your events.'}
-
-              </p>
+              <p>{authMode === 'signup' ? 'Register your business to advertise family events and activities.' : 'Log in to manage your events.'}</p>
 
               <form onSubmit={handleAuth}>
 
@@ -1036,105 +974,23 @@ export default function App() {
 
                   <>
 
-                    <input
+                    <input style={fieldStyle} placeholder="Business name" value={businessName} onChange={e => setBusinessName(e.target.value)} required />
 
-                      style={fieldStyle}
+                    <input style={fieldStyle} type="tel" placeholder="Contact phone" value={phone} onChange={e => setPhone(e.target.value)} />
 
-                      placeholder="Business name"
-
-                      value={businessName}
-
-                      onChange={(e) => setBusinessName(e.target.value)}
-
-                      required
-
-                    />
-
-                    <input
-
-                      style={fieldStyle}
-
-                      type="tel"
-
-                      placeholder="Contact phone"
-
-                      value={phone}
-
-                      onChange={(e) => setPhone(e.target.value)}
-
-                    />
-
-                    <input
-
-                      style={fieldStyle}
-
-                      type="url"
-
-                      placeholder="Business website (optional)"
-
-                      value={website}
-
-                      onChange={(e) => setWebsite(e.target.value)}
-
-                    />
+                    <input style={fieldStyle} type="url" placeholder="Business website (optional)" value={website} onChange={e => setWebsite(e.target.value)} />
 
                   </>
 
                 )}
 
-                <input
+                <input style={fieldStyle} type="email" placeholder="Email address" value={email} onChange={e => setEmail(e.target.value)} required />
 
-                  style={fieldStyle}
+                <input style={fieldStyle} type="password" placeholder="Password (at least 6 characters)" value={password} onChange={e => setPassword(e.target.value)} minLength={6} required />
 
-                  type="email"
+                <button className="hero-button" type="submit" disabled={authLoading}>
 
-                  placeholder="Email address"
-
-                  value={email}
-
-                  onChange={(e) => setEmail(e.target.value)}
-
-                  required
-
-                />
-
-                <input
-
-                  style={fieldStyle}
-
-                  type="password"
-
-                  placeholder="Password (at least 6 characters)"
-
-                  value={password}
-
-                  onChange={(e) => setPassword(e.target.value)}
-
-                  minLength={6}
-
-                  required
-
-                />
-
-                <button
-
-                  className="hero-button"
-
-                  type="submit"
-
-                  disabled={authLoading}
-
-                >
-
-                  {authLoading
-
-                    ? 'Please wait...'
-
-                    : authMode === 'signup'
-
-                    ? 'Create account'
-
-                    : 'Log in'}
+                  {authLoading ? 'Please wait...' : authMode === 'signup' ? 'Create account' : 'Log in'}
 
                 </button>
 
@@ -1142,29 +998,15 @@ export default function App() {
 
               <p>
 
-                {authMode === 'signup'
+                {authMode === 'signup' ? 'Already registered?' : 'Need an account?'}{' '}
 
-                  ? 'Already registered?'
+                <button className="category" onClick={() => {
 
-                  : 'Need an account?'}{' '}
+                  setAuthMode(authMode === 'signup' ? 'login' : 'signup');
 
-                <button
+                  setAuthMessage('');
 
-                  className="category"
-
-                  onClick={() => {
-
-                    setAuthMode(
-
-                      authMode === 'signup' ? 'login' : 'signup'
-
-                    );
-
-                    setAuthMessage('');
-
-                  }}
-
-                >
+                }}>
 
                   {authMode === 'signup' ? 'Log in' : 'Sign up'}
 
@@ -1190,61 +1032,13 @@ export default function App() {
 
                   <form onSubmit={saveBusinessProfile}>
 
-                    <input
+                    <input style={fieldStyle} placeholder="Business name" value={businessName} onChange={e => setBusinessName(e.target.value)} required />
 
-                      style={fieldStyle}
+                    <input style={fieldStyle} type="tel" placeholder="Contact phone" value={phone} onChange={e => setPhone(e.target.value)} />
 
-                      placeholder="Business name"
+                    <input style={fieldStyle} type="url" placeholder="Business website (optional)" value={website} onChange={e => setWebsite(e.target.value)} />
 
-                      value={businessName}
-
-                      onChange={(e) => setBusinessName(e.target.value)}
-
-                      required
-
-                    />
-
-                    <input
-
-                      style={fieldStyle}
-
-                      type="tel"
-
-                      placeholder="Contact phone"
-
-                      value={phone}
-
-                      onChange={(e) => setPhone(e.target.value)}
-
-                    />
-
-                    <input
-
-                      style={fieldStyle}
-
-                      type="url"
-
-                      placeholder="Business website (optional)"
-
-                      value={website}
-
-                      onChange={(e) => setWebsite(e.target.value)}
-
-                    />
-
-                    <button
-
-                      className="hero-button"
-
-                      type="submit"
-
-                      disabled={authLoading}
-
-                    >
-
-                      Save business profile
-
-                    </button>
+                    <button className="hero-button" type="submit" disabled={authLoading}>Save business profile</button>
 
                   </form>
 
@@ -1260,53 +1054,19 @@ export default function App() {
 
                   <h3>Your events</h3>
 
-                  <button
-
-                    className="category"
-
-                    onClick={loadMyEvents}
-
-                    disabled={dashboardLoading}
-
-                  >
+                  <button className="category" onClick={loadMyEvents} disabled={dashboardLoading}>
 
                     {dashboardLoading ? 'Loading...' : 'Refresh events'}
 
                   </button>
 
-                  {dashboardLoading && (
+                  {dashboardLoading && <p className="message">Loading your events...</p>}
 
-                    <p className="message">Loading your events...</p>
+                  {!dashboardLoading && myEvents.length === 0 && <p>You haven't submitted any events yet.</p>}
 
-                  )}
+                  {myEvents.map(event => (
 
-                  {!dashboardLoading && myEvents.length === 0 && (
-
-                    <p>You haven't submitted any events yet.</p>
-
-                  )}
-
-                  {myEvents.map((event) => (
-
-                    <div
-
-                      key={event.id}
-
-                      style={{
-
-                        border: '1px solid #ddd',
-
-                        borderRadius: '10px',
-
-                        padding: '14px',
-
-                        marginTop: '12px',
-
-                        marginBottom: '12px'
-
-                      }}
-
-                    >
+                    <div key={event.id} style={{ border: '1px solid #ddd', borderRadius: '10px', padding: '14px', marginTop: '12px', marginBottom: '12px' }}>
 
                       <h4>{event.title}</h4>
 
@@ -1314,59 +1074,17 @@ export default function App() {
 
                       <p>📅 {formatDate(event.start_date)}</p>
 
-                      <p>
+                      <p>Status: <strong>{event.status}</strong></p>
 
-                        Status: <strong>{event.status}</strong>
+                      {event.status === 'approved' && <span style={{ color: 'green' }}>Your event is live on the website.</span>}
 
-                      </p>
-
-                      {event.status === 'approved' && (
-
-                        <span style={{ color: 'green' }}>
-
-                          Your event is live on the website.
-
-                        </span>
-
-                      )}
-
-                      {(event.status === 'pending' ||
-
-                        event.status === 'draft') && (
+                      {(event.status === 'pending' || event.status === 'draft') && (
 
                         <>
 
-                          <button
+                          <button className="category" onClick={() => startEditEvent(event)} disabled={dashboardLoading || authLoading} style={{ marginTop: '10px', marginRight: '8px' }}>Edit event</button>
 
-                            className="category"
-
-                            onClick={() => startEditEvent(event)}
-
-                            disabled={dashboardLoading || authLoading}
-
-                            style={{ marginTop: '10px', marginRight: '8px' }}
-
-                          >
-
-                            Edit event
-
-                          </button>
-
-                          <button
-
-                            className="category"
-
-                            onClick={() => deleteEvent(event.id)}
-
-                            disabled={dashboardLoading || authLoading}
-
-                            style={{ marginTop: '10px' }}
-
-                          >
-
-                            Delete event
-
-                          </button>
+                          <button className="category" onClick={() => deleteEvent(event.id)} disabled={dashboardLoading || authLoading} style={{ marginTop: '10px' }}>Delete event</button>
 
                         </>
 
@@ -1378,415 +1096,99 @@ export default function App() {
 
                   <div id="event-form" style={{ scrollMarginTop: '20px' }}>
 
-                    <h3>
+                    <h3>{editingEventId ? 'Edit your event' : 'Submit a new event'}</h3>
 
-                      {editingEventId
-
-                        ? 'Edit your event'
-
-                        : 'Submit a new event'}
-
-                    </h3>
-
-                    {editingEventId && (
-
-                      <p>
-
-                        Update the details below and save your changes.
-
-                      </p>
-
-                    )}
+                    {editingEventId && <p>Update the details below and save your changes.</p>}
 
                     <form onSubmit={submitEvent}>
 
-                      <input
+                      <input style={fieldStyle} placeholder="Event title" value={eventForm.title} onChange={e => setEventForm({ ...eventForm, title: e.target.value })} required />
 
-                        style={fieldStyle}
+                      <textarea style={fieldStyle} placeholder="Describe your event" value={eventForm.description} onChange={e => setEventForm({ ...eventForm, description: e.target.value })} required />
 
-                        placeholder="Event title"
-
-                        value={eventForm.title}
-
-                        onChange={(e) =>
-
-                          setEventForm({
-
-                            ...eventForm,
-
-                            title: e.target.value
-
-                          })
-
-                        }
-
-                        required
-
-                      />
-
-                      <textarea
-
-                        style={fieldStyle}
-
-                        placeholder="Describe your event"
-
-                        value={eventForm.description}
-
-                        onChange={(e) =>
-
-                          setEventForm({
-
-                            ...eventForm,
-
-                            description: e.target.value
-
-                          })
-
-                        }
-
-                        required
-
-                      />
-
-                      <select
-
-                        style={fieldStyle}
-
-                        value={eventForm.category_id}
-
-                        onChange={(e) =>
-
-                          setEventForm({
-
-                            ...eventForm,
-
-                            category_id: e.target.value
-
-                          })
-
-                        }
-
-                        required
-
-                      >
+                      <select style={fieldStyle} value={eventForm.category_id} onChange={e => setEventForm({ ...eventForm, category_id: e.target.value })} required>
 
                         <option value="">Choose a category</option>
 
-                        {categories.map((item) => (
-
-                          <option key={item.id} value={item.id}>
-
-                            {item.name}
-
-                          </option>
-
-                        ))}
+                        {categories.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
 
                       </select>
 
-                      <input
+                      <input style={fieldStyle} placeholder="Venue name" value={eventForm.venue_name} onChange={e => setEventForm({ ...eventForm, venue_name: e.target.value })} />
 
-                        style={fieldStyle}
+                      <input style={fieldStyle} placeholder="Street address" value={eventForm.address} onChange={e => setEventForm({ ...eventForm, address: e.target.value })} />
 
-                        placeholder="Venue name"
+                      <input style={fieldStyle} placeholder="Town" value={eventForm.town} onChange={e => setEventForm({ ...eventForm, town: e.target.value })} required />
 
-                        value={eventForm.venue_name}
+                      <input style={fieldStyle} placeholder="County" value={eventForm.county} onChange={e => setEventForm({ ...eventForm, county: e.target.value })} />
 
-                        onChange={(e) =>
-
-                          setEventForm({
-
-                            ...eventForm,
-
-                            venue_name: e.target.value
-
-                          })
-
-                        }
-
-                      />
-
-                      <input
-
-                        style={fieldStyle}
-
-                        placeholder="Street address"
-
-                        value={eventForm.address}
-
-                        onChange={(e) =>
-
-                          setEventForm({
-
-                            ...eventForm,
-
-                            address: e.target.value
-
-                          })
-
-                        }
-
-                      />
-
-                      <input
-
-                        style={fieldStyle}
-
-                        placeholder="Town"
-
-                        value={eventForm.town}
-
-                        onChange={(e) =>
-
-                          setEventForm({
-
-                            ...eventForm,
-
-                            town: e.target.value
-
-                          })
-
-                        }
-
-                        required
-
-                      />
-
-                      <input
-
-                        style={fieldStyle}
-
-                        placeholder="County"
-
-                        value={eventForm.county}
-
-                        onChange={(e) =>
-
-                          setEventForm({
-
-                            ...eventForm,
-
-                            county: e.target.value
-
-                          })
-
-                        }
-
-                      />
-
-                      <input
-
-                        style={fieldStyle}
-
-                        placeholder="Postcode"
-
-                        value={eventForm.postcode}
-
-                        onChange={(e) =>
-
-                          setEventForm({
-
-                            ...eventForm,
-
-                            postcode: e.target.value
-
-                          })
-
-                        }
-
-                      />
+                      <input style={fieldStyle} placeholder="Postcode" value={eventForm.postcode} onChange={e => setEventForm({ ...eventForm, postcode: e.target.value })} />
 
                       <label>Event start date and time</label>
 
-                      <input
-
-                        style={fieldStyle}
-
-                        type="datetime-local"
-
-                        value={eventForm.start_date}
-
-                        onChange={(e) =>
-
-                          setEventForm({
-
-                            ...eventForm,
-
-                            start_date: e.target.value
-
-                          })
-
-                        }
-
-                        required
-
-                      />
+                      <input style={fieldStyle} type="datetime-local" value={eventForm.start_date} onChange={e => setEventForm({ ...eventForm, start_date: e.target.value })} required />
 
                       <label>Event end date and time (optional)</label>
 
-                      <input
+                      <input style={fieldStyle} type="datetime-local" value={eventForm.end_date} onChange={e => setEventForm({ ...eventForm, end_date: e.target.value })} />
 
-                        style={fieldStyle}
+                      <input style={fieldStyle} type="number" min="0" step="0.01" placeholder="Ticket price (£)" value={eventForm.ticket_price} onChange={e => setEventForm({ ...eventForm, ticket_price: e.target.value })} />
 
-                        type="datetime-local"
+                      <input style={fieldStyle} type="number" min="0" placeholder="Minimum age (optional)" value={eventForm.minimum_age} onChange={e => setEventForm({ ...eventForm, minimum_age: e.target.value })} />
 
-                        value={eventForm.end_date}
+                      <input style={fieldStyle} type="number" min="0" placeholder="Maximum age (optional)" value={eventForm.maximum_age} onChange={e => setEventForm({ ...eventForm, maximum_age: e.target.value })} />
 
-                        onChange={(e) =>
+                      <input style={fieldStyle} type="url" placeholder="Event website or booking link (optional)" value={eventForm.website_url} onChange={e => setEventForm({ ...eventForm, website_url: e.target.value })} />
 
-                          setEventForm({
+                      <div style={{ border: '1px solid #cbd5e1', borderRadius: '12px', padding: '15px', marginBottom: '16px' }}>
 
-                            ...eventForm,
+                        <h3 style={{ marginTop: 0 }}>📸 Event photo</h3>
 
-                            end_date: e.target.value
+                        <p>Choose a picture for your event. JPG, PNG or WebP, maximum 5MB.</p>
 
-                          })
+                        <input
 
-                        }
+                          style={fieldStyle}
 
-                      />
+                          type="file"
 
-                      <input
+                          accept="image/jpeg,image/png,image/webp"
 
-                        style={fieldStyle}
+                          onChange={handleImageChange}
 
-                        type="number"
+                        />
 
-                        min="0"
+                        {imagePreview && (
 
-                        step="0.01"
+                          <div style={{ marginTop: '12px' }}>
 
-                        placeholder="Ticket price (£)"
+                            <p>Photo preview:</p>
 
-                        value={eventForm.ticket_price}
+                            <img
 
-                        onChange={(e) =>
+                              src={imagePreview}
 
-                          setEventForm({
+                              alt="Event photo preview"
 
-                            ...eventForm,
+                              style={{ width: '100%', maxHeight: '240px', objectFit: 'cover', borderRadius: '10px' }}
 
-                            ticket_price: e.target.value
+                            />
 
-                          })
+                          </div>
 
-                        }
+                        )}
 
-                      />
+                      </div>
 
-                      <input
+                      <button className="hero-button" type="submit" disabled={authLoading}>
 
-                        style={fieldStyle}
-
-                        type="number"
-
-                        min="0"
-
-                        placeholder="Minimum age (optional)"
-
-                        value={eventForm.minimum_age}
-
-                        onChange={(e) =>
-
-                          setEventForm({
-
-                            ...eventForm,
-
-                            minimum_age: e.target.value
-
-                          })
-
-                        }
-
-                      />
-
-                      <input
-
-                        style={fieldStyle}
-
-                        type="number"
-
-                        min="0"
-
-                        placeholder="Maximum age (optional)"
-
-                        value={eventForm.maximum_age}
-
-                        onChange={(e) =>
-
-                          setEventForm({
-
-                            ...eventForm,
-
-                            maximum_age: e.target.value
-
-                          })
-
-                        }
-
-                      />
-
-                      <input
-
-                        style={fieldStyle}
-
-                        type="url"
-
-                        placeholder="Event website or booking link (optional)"
-
-                        value={eventForm.website_url}
-
-                        onChange={(e) =>
-
-                          setEventForm({
-
-                            ...eventForm,
-
-                            website_url: e.target.value
-
-                          })
-
-                        }
-
-                      />
-
-                      <button
-
-                        className="hero-button"
-
-                        type="submit"
-
-                        disabled={authLoading}
-
-                      >
-
-                        {authLoading
-
-                          ? 'Saving...'
-
-                          : editingEventId
-
-                          ? 'Save changes'
-
-                          : 'Submit event for approval'}
+                        {authLoading ? 'Saving...' : editingEventId ? 'Save changes' : 'Submit event for approval'}
 
                       </button>
 
                       {editingEventId && (
 
-                        <button
-
-                          className="category"
-
-                          type="button"
-
-                          onClick={cancelEditEvent}
-
-                          disabled={authLoading}
-
-                          style={{ marginTop: '10px', marginLeft: '8px' }}
-
-                        >
+                        <button className="category" type="button" onClick={cancelEditEvent} disabled={authLoading} style={{ marginTop: '10px', marginLeft: '8px' }}>
 
                           Cancel editing
 
@@ -1802,41 +1204,15 @@ export default function App() {
 
               )}
 
-              <button
-
-                className="category"
-
-                onClick={handleLogout}
-
-                style={{ marginTop: '20px' }}
-
-              >
-
-                Log out
-
-              </button>
+              <button className="category" onClick={handleLogout} style={{ marginTop: '20px' }}>Log out</button>
 
             </>
 
           )}
 
-          {authMessage && (
+          {authMessage && <p className="message">{authMessage}</p>}
 
-            <p className="message">{authMessage}</p>
-
-          )}
-
-          <button
-
-            className="category"
-
-            onClick={() => setShowOrganiser(false)}
-
-          >
-
-            Close
-
-          </button>
+          <button className="category" onClick={() => setShowOrganiser(false)}>Close</button>
 
         </section>
 
@@ -1848,29 +1224,11 @@ export default function App() {
 
           <span className="eyebrow">MAKE MEMORIES TOGETHER</span>
 
-          <h1>
+          <h1>Little adventures.<br />Big memories.</h1>
 
-            Little adventures.
+          <p>Discover amazing family days out, activities and events near you.</p>
 
-            <br />
-
-            Big memories.
-
-          </h1>
-
-          <p>
-
-            Discover amazing family days out, activities and events
-
-            near you.
-
-          </p>
-
-          <a href="#discover" className="hero-button">
-
-            Explore events →
-
-          </a>
+          <a href="#discover" className="hero-button">Explore events →</a>
 
         </div>
 
@@ -1894,49 +1252,15 @@ export default function App() {
 
         </div>
 
-        <input
-
-          className="search"
-
-          type="search"
-
-          placeholder="Search events, towns or places..."
-
-          value={search}
-
-          onChange={(e) => setSearch(e.target.value)}
-
-        />
+        <input className="search" type="search" placeholder="Search events, towns or places..." value={search} onChange={e => setSearch(e.target.value)} />
 
         <div className="categories">
 
-          <button
+          <button className={category === 'All' ? 'category active' : 'category'} onClick={() => setCategory('All')}>✨ All</button>
 
-            className={category === 'All' ? 'category active' : 'category'}
+          {categories.map(item => (
 
-            onClick={() => setCategory('All')}
-
-          >
-
-            ✨ All
-
-          </button>
-
-          {categories.map((item) => (
-
-            <button
-
-              key={item.id}
-
-              className={
-
-                category === item.id ? 'category active' : 'category'
-
-              }
-
-              onClick={() => setCategory(item.id)}
-
-            >
+            <button key={item.id} className={category === item.id ? 'category active' : 'category'} onClick={() => setCategory(item.id)}>
 
               {item.icon} {item.name}
 
@@ -1946,11 +1270,7 @@ export default function App() {
 
         </div>
 
-        {loading && (
-
-          <p className="message">Loading family adventures...</p>
-
-        )}
+        {loading && <p className="message">Loading family adventures...</p>}
 
         {error && <p className="message error">{error}</p>}
 
@@ -1970,83 +1290,35 @@ export default function App() {
 
         <div className="event-grid">
 
-          {visibleEvents.map((event) => {
+          {visibleEvents.map(event => {
 
-            const eventCategory = categories.find(
+            const eventCategory = categories.find(item => item.id === event.category_id);
 
-              (item) => item.id === event.category_id
-
-            );
-
-            const eventImage = eventImages.find(
-
-              (image) => image.event_id === event.id
-
-            );
+            const eventImage = eventImages.find(img => img.event_id === event.id);
 
             return (
 
-              <article
-
-                className="event-card"
-
-                key={event.id}
-
-                onClick={() => setSelectedEvent(event)}
-
-                style={{ cursor: 'pointer' }}
-
-              >
+              <article className="event-card" key={event.id} onClick={() => setSelectedEvent(event)} style={{ cursor: 'pointer' }}>
 
                 <div className="event-picture">
 
                   {eventImage ? (
 
-                    <img
-
-                      src={eventImage.image_url}
-
-                      alt={event.title}
-
-                      style={{
-
-                        width: '100%',
-
-                        height: '100%',
-
-                        objectFit: 'cover',
-
-                        borderRadius: '12px'
-
-                      }}
-
-                    />
+                    <img src={eventImage.image_url} alt={event.title} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '12px' }} />
 
                   ) : (
 
-                    <span className="event-picture-icon">
-
-                      {eventCategory?.icon || '🎉'}
-
-                    </span>
+                    <span className="event-picture-icon">{eventCategory?.icon || '🎉'}</span>
 
                   )}
 
-                  <button
+                  <button className="favourite" onClick={e => {
 
-                    className="favourite"
+                    e.stopPropagation();
 
-                    onClick={(e) => {
+                    toggleFavourite(event.id);
 
-                      e.stopPropagation();
-
-                      toggleFavourite(event.id);
-
-                    }}
-
-                    aria-label="Save favourite"
-
-                  >
+                  }} aria-label="Save favourite">
 
                     {favourites.includes(event.id) ? '❤️' : '🤍'}
 
@@ -2056,45 +1328,21 @@ export default function App() {
 
                 <div className="event-details">
 
-                  <span className="event-category">
-
-                    {eventCategory?.name || 'Family activity'}
-
-                  </span>
+                  <span className="event-category">{eventCategory?.name || 'Family activity'}</span>
 
                   <h3>{event.title}</h3>
 
-                  <p className="event-description">
+                  <p className="event-description">{event.description || 'A great day out for the family.'}</p>
 
-                    {event.description || 'A great day out for the family.'}
+                  <p className="event-location">📍 {event.town}{event.county ? `, ${event.county}` : ''}</p>
 
-                  </p>
-
-                  <p className="event-location">
-
-                    📍 {event.town}
-
-                    {event.county ? `, ${event.county}` : ''}
-
-                  </p>
-
-                  <p className="event-date">
-
-                    📅 {formatDate(event.start_date)}
-
-                  </p>
+                  <p className="event-date">📅 {formatDate(event.start_date)}</p>
 
                   <div className="event-footer">
 
                     <strong>{formatPrice(event.ticket_price)}</strong>
 
-                    <span>
-
-                      Ages {event.minimum_age ?? 'All'}–
-
-                      {event.maximum_age ?? 'All'}
-
-                    </span>
+                    <span>Ages {event.minimum_age ?? 'All'}–{event.maximum_age ?? 'All'}</span>
 
                   </div>
 
@@ -2116,33 +1364,17 @@ export default function App() {
 
         <h2>Get your event noticed.</h2>
 
-        <p>
+        <p>Reach families looking for their next great day out. Create an organiser account and submit your event for approval.</p>
 
-          Reach families looking for their next great day out.
+        <button className="hero-button" onClick={() => {
 
-          Create an organiser account and submit your event for approval.
+          setAuthMode('signup');
 
-        </p>
+          setAuthMessage('');
 
-        <button
+          setShowOrganiser(true);
 
-          className="hero-button"
-
-          onClick={() => {
-
-            setAuthMode('signup');
-
-            setAuthMessage('');
-
-            setShowOrganiser(true);
-
-          }}
-
-        >
-
-          Register your business →
-
-        </button>
+        }}>Register your business →</button>
 
       </section>
 
