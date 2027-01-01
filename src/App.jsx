@@ -19,7 +19,9 @@ const supabase =
 export default function App() {
 
   const [events, setEvents] = useState([]);
+
   const [eventImages, setEventImages] = useState([]);
+
   const [selectedEvent, setSelectedEvent] = useState(null);
 
   const [categories, setCategories] = useState([]);
@@ -48,24 +50,38 @@ export default function App() {
 
       }
 
-      
-const [eventResult, categoryResult, imageResult] = await Promise.all([
-  supabase
-    .from('events')
-    .select('*')
-    .eq('status', 'approved')
-    .order('start_date', { ascending: true }),
+      const [eventResult, categoryResult, imageResult] =
 
-  supabase
-    .from('categories')
-    .select('*')
-    .order('name'),
+        await Promise.all([
 
-  supabase
-    .from('event_images')
-    .select('*')
-    .order('display_order')
-]);
+          supabase
+
+            .from('events')
+
+            .select('*')
+
+            .eq('status', 'approved')
+
+            .order('start_date', { ascending: true }),
+
+          supabase
+
+            .from('categories')
+
+            .select('*')
+
+            .order('name'),
+
+          supabase
+
+            .from('event_images')
+
+            .select('*')
+
+            .order('display_order')
+
+        ]);
+
       if (eventResult.error) {
 
         setError(eventResult.error.message);
@@ -77,18 +93,32 @@ const [eventResult, categoryResult, imageResult] = await Promise.all([
       }
 
       if (categoryResult.error) {
-  setError(categoryResult.error.message);
-} else {
-  setCategories(categoryResult.data || []);
-}
 
-if (imageResult.error) {
-  console.error('Error loading event images:', imageResult.error.message);
-} else {
-  setEventImages(imageResult.data || []);
-}
+        setError(categoryResult.error.message);
 
-setLoading(false);
+      } else {
+
+        setCategories(categoryResult.data || []);
+
+      }
+
+      if (imageResult.error) {
+
+        console.error(
+
+          'Error loading event images:',
+
+          imageResult.error.message
+
+        );
+
+      } else {
+
+        setEventImages(imageResult.data || []);
+
+      }
+
+      setLoading(false);
 
     }
 
@@ -102,15 +132,17 @@ setLoading(false);
 
       const matchesSearch =
 
-        `${event.title} ${event.town} ${event.county} ${event.description}`
+        `${event.title} ${event.town} ${event.county} ${event.description || ''}`
 
           .toLowerCase()
 
           .includes(search.toLowerCase());
 
       const matchesCategory =
-        
-  category === 'All' || String(event.category_id) === String(category);
+
+        category === 'All' ||
+
+        String(event.category_id) === String(category);
 
       return matchesSearch && matchesCategory;
 
@@ -157,8 +189,8 @@ setLoading(false);
       : `£${Number(value).toFixed(2)}`;
 
   }
-  
-  
+
+  // EVENT DETAILS PAGE
 
   if (selectedEvent) {
 
@@ -240,7 +272,11 @@ setLoading(false);
 
             <p>{selectedEvent.description}</p>
 
-            <p>📍 {selectedEvent.town}, {selectedEvent.county}</p>
+            <p>
+
+              📍 {selectedEvent.town}, {selectedEvent.county}
+
+            </p>
 
             <p>📅 {formatDate(selectedEvent.start_date)}</p>
 
@@ -263,117 +299,8 @@ setLoading(false);
     );
 
   }
-    <main className="app">
-      <section className="discover">
-        <button
-          className="category"
-          onClick={() => setSelectedEvent(null)}
-        >
-          ← Back to all events
-        </button>
 
-        <div className="event-picture">
-
-  {eventImages.find((image) => image.event_id === selectedEvent.id) ? (
-
-    <img
-
-      src={eventImages.find((image) => image.event_id === selectedEvent.id).image_url}
-
-      alt={selectedEvent.title}
-
-      style={{
-
-        width: '100%',
-
-        height: '220px',
-
-        objectFit: 'cover',
-
-        borderRadius: '12px'
-
-      }}
-
-    />
-
-  ) : (
-
-    <span className="event-picture-icon">
-
-      {eventCategory?.icon || '🎉'}
-
-    </span>
-
-  )}
-
-</div>
-  {eventImages.find((image) => image.event_id === selectedEvent.id) ? (
-    <img
-      src={eventImages.find((image) => image.event_id === selectedEvent.id).image_url}
-      alt={selectedEvent.title}
-      style={{
-        width: '100%',
-        height: '220px',
-        objectFit: 'cover',
-        borderRadius: '12px'
-      }}
-    />
-  ) : (
-    <div className="event-picture">
-
-  {eventImages.find((image) => image.event_id === event.id) ? (
-    <img
-      src={eventImages.find((image) => image.event_id === event.id).image_url}
-      alt={event.title}
-      style={{
-        width: '100%',
-        height: '100%',
-        objectFit: 'cover',
-        borderRadius: '12px'
-      }}
-    />
-  ) : (
-    <span className="event-picture-icon">
-      {eventCategory?.icon || '🎉'}
-    </span>
-  )}
-
-  {eventImages.find((image) => image.event_id === event.id) ? (
-    <img
-      src={eventImages.find((image) => image.event_id === event.id).image_url}
-      alt={event.title}
-      style={{
-        width: '100%',
-        height: '100%',
-        objectFit: 'cover',
-        borderRadius: '12px'
-      }}
-    />
-  ) : (
-    <span className="event-picture-icon">
-      {eventCategory?.icon || '🎉'}
-    </span>
-  )}
-
-          <h1>{selectedEvent.title}</h1>
-
-          <p>{selectedEvent.description}</p>
-
-          <p>📍 {selectedEvent.town}, {selectedEvent.county}</p>
-
-          <p>📅 {formatDate(selectedEvent.start_date)}</p>
-
-          <h2>{formatPrice(selectedEvent.ticket_price)}</h2>
-
-          <p>
-            Ages {selectedEvent.minimum_age ?? 'All'}–
-            {selectedEvent.maximum_age ?? 'All'}
-          </p>
-        </div>
-      </section>
-    </main>
-  );
-}
+  // HOMEPAGE
 
   return (
 
@@ -399,7 +326,15 @@ setLoading(false);
 
           <span className="eyebrow">MAKE MEMORIES TOGETHER</span>
 
-          <h1>Little adventures.<br />Big memories.</h1>
+          <h1>
+
+            Little adventures.
+
+            <br />
+
+            Big memories.
+
+          </h1>
 
           <p>
 
@@ -433,7 +368,11 @@ setLoading(false);
 
           </div>
 
-          <span className="event-count">{events.length} events</span>
+          <span className="event-count">
+
+            {events.length} events
+
+          </span>
 
         </div>
 
@@ -455,7 +394,11 @@ setLoading(false);
 
           <button
 
-            className={category === 'All' ? 'category active' : 'category'}
+            className={
+
+              category === 'All' ? 'category active' : 'category'
+
+            }
 
             onClick={() => setCategory('All')}
 
@@ -473,7 +416,11 @@ setLoading(false);
 
               className={
 
-                category === item.id ? 'category active' : 'category'
+                category === item.id
+
+                  ? 'category active'
+
+                  : 'category'
 
               }
 
@@ -489,9 +436,21 @@ setLoading(false);
 
         </div>
 
-        {loading && <p className="message">Loading family adventures...</p>}
+        {loading && (
 
-        {error && <p className="message error">{error}</p>}
+          <p className="message">
+
+            Loading family adventures...
+
+          </p>
+
+        )}
+
+        {error && (
+
+          <p className="message error">{error}</p>
+
+        )}
 
         {!loading && !error && visibleEvents.length === 0 && (
 
@@ -501,7 +460,11 @@ setLoading(false);
 
             <h3>No events found</h3>
 
-            <p>Try another search or choose a different category.</p>
+            <p>
+
+              Try another search or choose a different category.
+
+            </p>
 
           </div>
 
@@ -517,31 +480,71 @@ setLoading(false);
 
             );
 
+            const eventImage = eventImages.find(
+
+              (image) => image.event_id === event.id
+
+            );
+
             return (
 
               <article
-  className="event-card"
-  key={event.id}
-  onClick={() => setSelectedEvent(event)}
-  style={{ cursor: 'pointer' }}
->
+
+                className="event-card"
+
+                key={event.id}
+
+                onClick={() => setSelectedEvent(event)}
+
+                style={{ cursor: 'pointer' }}
+
+              >
 
                 <div className="event-picture">
 
-                  <span className="event-picture-icon">
+                  {eventImage ? (
 
-                    {eventCategory?.icon || '🎉'}
+                    <img
 
-                  </span>
+                      src={eventImage.image_url}
+
+                      alt={event.title}
+
+                      style={{
+
+                        width: '100%',
+
+                        height: '100%',
+
+                        objectFit: 'cover',
+
+                        borderRadius: '12px'
+
+                      }}
+
+                    />
+
+                  ) : (
+
+                    <span className="event-picture-icon">
+
+                      {eventCategory?.icon || '🎉'}
+
+                    </span>
+
+                  )}
 
                   <button
 
                     className="favourite"
 
                     onClick={(e) => {
-  e.stopPropagation();
-  toggleFavourite(event.id);
-}}
+
+                      e.stopPropagation();
+
+                      toggleFavourite(event.id);
+
+                    }}
 
                     aria-label="Save favourite"
 
@@ -565,13 +568,17 @@ setLoading(false);
 
                   <p className="event-description">
 
-                    {event.description || 'A great day out for the family.'}
+                    {event.description ||
+
+                      'A great day out for the family.'}
 
                   </p>
 
                   <p className="event-location">
 
-                    📍 {event.town}{event.county ? `, ${event.county}` : ''}
+                    📍 {event.town}
+
+                    {event.county ? `, ${event.county}` : ''}
 
                   </p>
 
@@ -583,11 +590,17 @@ setLoading(false);
 
                   <div className="event-footer">
 
-                    <strong>{formatPrice(event.ticket_price)}</strong>
+                    <strong>
+
+                      {formatPrice(event.ticket_price)}
+
+                    </strong>
 
                     <span>
 
-                      Ages {event.minimum_age ?? 'All'}–{event.maximum_age ?? 'All'}
+                      Ages {event.minimum_age ?? 'All'}–
+
+                      {event.maximum_age ?? 'All'}
 
                     </span>
 
@@ -607,7 +620,11 @@ setLoading(false);
 
       <section className="advertise">
 
-        <span className="eyebrow">ARE YOU AN EVENT ORGANISER?</span>
+        <span className="eyebrow">
+
+          ARE YOU AN EVENT ORGANISER?
+
+        </span>
 
         <h2>Get your event noticed.</h2>
 
@@ -627,7 +644,7 @@ setLoading(false);
 
         <p>Making family memories across the UK.</p>
 
-        <small>© 2026 Family Days Out</small>
+        <small>© 2027 Family Days Out</small>
 
       </footer>
 
