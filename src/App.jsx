@@ -19,6 +19,7 @@ const supabase =
 export default function App() {
 
   const [events, setEvents] = useState([]);
+  const [eventImages, setEventImages] = useState([]);
   const [selectedEvent, setSelectedEvent] = useState(null);
 
   const [categories, setCategories] = useState([]);
