@@ -36,6 +36,60 @@ export default function App() {
 
   const [error, setError] = useState('');
 
+  const [user, setUser] = useState(null);
+
+  const [organiser, setOrganiser] = useState(null);
+
+  const [showOrganiser, setShowOrganiser] = useState(false);
+
+  const [authMode, setAuthMode] = useState('signup');
+
+  const [authLoading, setAuthLoading] = useState(false);
+
+  const [authMessage, setAuthMessage] = useState('');
+
+  const [email, setEmail] = useState('');
+
+  const [password, setPassword] = useState('');
+
+  const [businessName, setBusinessName] = useState('');
+
+  const [phone, setPhone] = useState('');
+
+  const [website, setWebsite] = useState('');
+
+  const [eventForm, setEventForm] = useState({
+
+    title: '',
+
+    description: '',
+
+    category_id: '',
+
+    venue_name: '',
+
+    address: '',
+
+    town: '',
+
+    county: '',
+
+    postcode: '',
+
+    start_date: '',
+
+    end_date: '',
+
+    ticket_price: '0',
+
+    minimum_age: '',
+
+    maximum_age: '',
+
+    website_url: ''
+
+  });
+
   useEffect(() => {
 
     async function loadEvents() {
@@ -104,13 +158,7 @@ export default function App() {
 
       if (imageResult.error) {
 
-        console.error(
-
-          'Error loading event images:',
-
-          imageResult.error.message
-
-        );
+        console.error('Error loading event images:', imageResult.error.message);
 
       } else {
 
@@ -123,6 +171,70 @@ export default function App() {
     }
 
     loadEvents();
+
+  }, []);
+
+  useEffect(() => {
+
+    if (!supabase) return;
+
+    async function loadOrganiser(userId) {
+
+      const { data, error } = await supabase
+
+        .from('organisers')
+
+        .select('*')
+
+        .eq('user_id', userId)
+
+        .maybeSingle();
+
+      if (error) {
+
+        setAuthMessage(error.message);
+
+        return;
+
+      }
+
+      setOrganiser(data || null);
+
+    }
+
+    supabase.auth.getSession().then(({ data }) => {
+
+      const currentUser = data.session?.user || null;
+
+      setUser(currentUser);
+
+      if (currentUser) loadOrganiser(currentUser.id);
+
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+
+      (_event, session) => {
+
+        const currentUser = session?.user || null;
+
+        setUser(currentUser);
+
+        if (currentUser) {
+
+          loadOrganiser(currentUser.id);
+
+        } else {
+
+          setOrganiser(null);
+
+        }
+
+      }
+
+    );
+
+    return () => listener.subscription.unsubscribe();
 
   }, []);
 
@@ -190,7 +302,333 @@ export default function App() {
 
   }
 
-  // EVENT DETAILS PAGE
+  async function handleAuth(event) {
+
+    event.preventDefault();
+
+    if (!supabase) return;
+
+    setAuthLoading(true);
+
+    setAuthMessage('');
+
+    try {
+
+      if (authMode === 'signup') {
+
+        const { data, error } = await supabase.auth.signUp({
+
+          email,
+
+          password
+
+        });
+
+        if (error) throw error;
+
+        if (!data.session || !data.user) {
+
+          setAuthMessage(
+
+            'Your account has been created. Please check your email to confirm your account, then log in.'
+
+          );
+
+          return;
+
+        }
+
+        const { data: profile, error: profileError } = await supabase
+
+          .from('organisers')
+
+          .insert({
+
+            user_id: data.user.id,
+
+            business_name: businessName,
+
+            contact_email: email,
+
+            phone: phone || null,
+
+            website: website || null
+
+          })
+
+          .select()
+
+          .single();
+
+        if (profileError) throw profileError;
+
+        setUser(data.user);
+
+        setOrganiser(profile);
+
+        setAuthMessage('Your organiser account has been created!');
+
+      } else {
+
+        const { data, error } = await supabase.auth.signInWithPassword({
+
+          email,
+
+          password
+
+        });
+
+        if (error) throw error;
+
+        setUser(data.user);
+
+        const { data: profile, error: profileError } = await supabase
+
+          .from('organisers')
+
+          .select('*')
+
+          .eq('user_id', data.user.id)
+
+          .maybeSingle();
+
+        if (profileError) throw profileError;
+
+        setOrganiser(profile);
+
+        setAuthMessage(
+
+          profile
+
+            ? 'Welcome back!'
+
+            : 'Your account is ready. Please complete your business profile.'
+
+        );
+
+      }
+
+    } catch (err) {
+
+      setAuthMessage(err.message || 'Something went wrong.');
+
+    } finally {
+
+      setAuthLoading(false);
+
+    }
+
+  }
+
+  async function saveBusinessProfile(event) {
+
+    event.preventDefault();
+
+    if (!supabase || !user) return;
+
+    setAuthLoading(true);
+
+    setAuthMessage('');
+
+    const { data, error } = await supabase
+
+      .from('organisers')
+
+      .insert({
+
+        user_id: user.id,
+
+        business_name: businessName,
+
+        contact_email: user.email,
+
+        phone: phone || null,
+
+        website: website || null
+
+      })
+
+      .select()
+
+      .single();
+
+    if (error) {
+
+      setAuthMessage(error.message);
+
+    } else {
+
+      setOrganiser(data);
+
+      setAuthMessage('Business profile saved!');
+
+    }
+
+    setAuthLoading(false);
+
+  }
+
+  async function handleLogout() {
+
+    if (!supabase) return;
+
+    await supabase.auth.signOut();
+
+    setUser(null);
+
+    setOrganiser(null);
+
+    setAuthMessage('You have been logged out.');
+
+  }
+
+  async function submitEvent(event) {
+
+    event.preventDefault();
+
+    if (!supabase || !organiser) return;
+
+    setAuthLoading(true);
+
+    setAuthMessage('');
+
+    const newEvent = {
+
+      organiser_id: organiser.id,
+
+      category_id: eventForm.category_id,
+
+      title: eventForm.title,
+
+      description: eventForm.description,
+
+      venue_name: eventForm.venue_name || null,
+
+      address: eventForm.address || null,
+
+      town: eventForm.town,
+
+      county: eventForm.county || null,
+
+      postcode: eventForm.postcode || null,
+
+      start_date: new Date(eventForm.start_date).toISOString(),
+
+      end_date: eventForm.end_date
+
+        ? new Date(eventForm.end_date).toISOString()
+
+        : null,
+
+      ticket_price: Number(eventForm.ticket_price || 0),
+
+      minimum_age: eventForm.minimum_age
+
+        ? Number(eventForm.minimum_age)
+
+        : null,
+
+      maximum_age: eventForm.maximum_age
+
+        ? Number(eventForm.maximum_age)
+
+        : null,
+
+      website_url: eventForm.website_url || null
+
+    };
+
+    const { error } = await supabase
+
+      .from('events')
+
+      .insert(newEvent);
+
+    if (error) {
+
+      setAuthMessage(error.message);
+
+    } else {
+
+      setAuthMessage(
+
+        'Your event has been submitted for approval. It will appear publicly once approved.'
+
+      );
+
+      setEventForm({
+
+        title: '',
+
+        description: '',
+
+        category_id: '',
+
+        venue_name: '',
+
+        address: '',
+
+        town: '',
+
+        county: '',
+
+        postcode: '',
+
+        start_date: '',
+
+        end_date: '',
+
+        ticket_price: '0',
+
+        minimum_age: '',
+
+        maximum_age: '',
+
+        website_url: ''
+
+      });
+
+    }
+
+    setAuthLoading(false);
+
+  }
+
+  const fieldStyle = {
+
+    display: 'block',
+
+    width: '100%',
+
+    padding: '12px',
+
+    marginBottom: '12px',
+
+    border: '1px solid #ccc',
+
+    borderRadius: '8px',
+
+    boxSizing: 'border-box',
+
+    fontSize: '16px'
+
+  };
+
+  const panelStyle = {
+
+    maxWidth: '650px',
+
+    margin: '25px auto',
+
+    padding: '22px',
+
+    background: '#fff',
+
+    borderRadius: '14px',
+
+    boxShadow: '0 2px 14px rgba(0,0,0,0.08)'
+
+  };
 
   if (selectedEvent) {
 
@@ -272,11 +710,7 @@ export default function App() {
 
             <p>{selectedEvent.description}</p>
 
-            <p>
-
-              📍 {selectedEvent.town}, {selectedEvent.county}
-
-            </p>
+            <p>📍 {selectedEvent.town}, {selectedEvent.county}</p>
 
             <p>📅 {formatDate(selectedEvent.start_date)}</p>
 
@@ -300,8 +734,6 @@ export default function App() {
 
   }
 
-  // HOMEPAGE
-
   return (
 
     <main className="app">
@@ -316,9 +748,673 @@ export default function App() {
 
         </a>
 
-        <span className="location">📍 Discover the UK</span>
+        <button
+
+          className="category"
+
+          onClick={() => {
+
+            setShowOrganiser(!showOrganiser);
+
+            setAuthMessage('');
+
+          }}
+
+        >
+
+          {user ? 'Organiser area' : 'Organiser login'}
+
+        </button>
 
       </header>
+
+      {showOrganiser && (
+
+        <section style={panelStyle}>
+
+          {!user ? (
+
+            <>
+
+              <h2>
+
+                {authMode === 'signup'
+
+                  ? 'Create an organiser account'
+
+                  : 'Welcome back'}
+
+              </h2>
+
+              <p>
+
+                {authMode === 'signup'
+
+                  ? 'Register your business to advertise family events and activities.'
+
+                  : 'Log in to manage your events.'}
+
+              </p>
+
+              <form onSubmit={handleAuth}>
+
+                {authMode === 'signup' && (
+
+                  <>
+
+                    <input
+
+                      style={fieldStyle}
+
+                      placeholder="Business name"
+
+                      value={businessName}
+
+                      onChange={(e) => setBusinessName(e.target.value)}
+
+                      required
+
+                    />
+
+                    <input
+
+                      style={fieldStyle}
+
+                      type="tel"
+
+                      placeholder="Contact phone"
+
+                      value={phone}
+
+                      onChange={(e) => setPhone(e.target.value)}
+
+                    />
+
+                    <input
+
+                      style={fieldStyle}
+
+                      type="url"
+
+                      placeholder="Business website (optional)"
+
+                      value={website}
+
+                      onChange={(e) => setWebsite(e.target.value)}
+
+                    />
+
+                  </>
+
+                )}
+
+                <input
+
+                  style={fieldStyle}
+
+                  type="email"
+
+                  placeholder="Email address"
+
+                  value={email}
+
+                  onChange={(e) => setEmail(e.target.value)}
+
+                  required
+
+                />
+
+                <input
+
+                  style={fieldStyle}
+
+                  type="password"
+
+                  placeholder="Password (at least 6 characters)"
+
+                  value={password}
+
+                  onChange={(e) => setPassword(e.target.value)}
+
+                  minLength={6}
+
+                  required
+
+                />
+
+                <button
+
+                  className="hero-button"
+
+                  type="submit"
+
+                  disabled={authLoading}
+
+                >
+
+                  {authLoading
+
+                    ? 'Please wait...'
+
+                    : authMode === 'signup'
+
+                    ? 'Create account'
+
+                    : 'Log in'}
+
+                </button>
+
+              </form>
+
+              <p>
+
+                {authMode === 'signup'
+
+                  ? 'Already registered?'
+
+                  : 'Need an account?'}{' '}
+
+                <button
+
+                  className="category"
+
+                  onClick={() => {
+
+                    setAuthMode(authMode === 'signup' ? 'login' : 'signup');
+
+                    setAuthMessage('');
+
+                  }}
+
+                >
+
+                  {authMode === 'signup' ? 'Log in' : 'Sign up'}
+
+                </button>
+
+              </p>
+
+            </>
+
+          ) : (
+
+            <>
+
+              <h2>Organiser dashboard</h2>
+
+              <p>Signed in as {user.email}</p>
+
+              {!organiser ? (
+
+                <>
+
+                  <h3>Complete your business profile</h3>
+
+                  <form onSubmit={saveBusinessProfile}>
+
+                    <input
+
+                      style={fieldStyle}
+
+                      placeholder="Business name"
+
+                      value={businessName}
+
+                      onChange={(e) => setBusinessName(e.target.value)}
+
+                      required
+
+                    />
+
+                    <input
+
+                      style={fieldStyle}
+
+                      type="tel"
+
+                      placeholder="Contact phone"
+
+                      value={phone}
+
+                      onChange={(e) => setPhone(e.target.value)}
+
+                    />
+
+                    <input
+
+                      style={fieldStyle}
+
+                      type="url"
+
+                      placeholder="Business website (optional)"
+
+                      value={website}
+
+                      onChange={(e) => setWebsite(e.target.value)}
+
+                    />
+
+                    <button
+
+                      className="hero-button"
+
+                      type="submit"
+
+                      disabled={authLoading}
+
+                    >
+
+                      Save business profile
+
+                    </button>
+
+                  </form>
+
+                </>
+
+              ) : (
+
+                <>
+
+                  <h3>{organiser.business_name}</h3>
+
+                  <p>{organiser.contact_email}</p>
+
+                  <h3>Submit a new event</h3>
+
+                  <form onSubmit={submitEvent}>
+
+                    <input
+
+                      style={fieldStyle}
+
+                      placeholder="Event title"
+
+                      value={eventForm.title}
+
+                      onChange={(e) =>
+
+                        setEventForm({ ...eventForm, title: e.target.value })
+
+                      }
+
+                      required
+
+                    />
+
+                    <textarea
+
+                      style={fieldStyle}
+
+                      placeholder="Describe your event"
+
+                      value={eventForm.description}
+
+                      onChange={(e) =>
+
+                        setEventForm({
+
+                          ...eventForm,
+
+                          description: e.target.value
+
+                        })
+
+                      }
+
+                      required
+
+                    />
+
+                    <select
+
+                      style={fieldStyle}
+
+                      value={eventForm.category_id}
+
+                      onChange={(e) =>
+
+                        setEventForm({
+
+                          ...eventForm,
+
+                          category_id: e.target.value
+
+                        })
+
+                      }
+
+                      required
+
+                    >
+
+                      <option value="">Choose a category</option>
+
+                      {categories.map((item) => (
+
+                        <option key={item.id} value={item.id}>
+
+                          {item.name}
+
+                        </option>
+
+                      ))}
+
+                    </select>
+
+                    <input
+
+                      style={fieldStyle}
+
+                      placeholder="Venue name"
+
+                      value={eventForm.venue_name}
+
+                      onChange={(e) =>
+
+                        setEventForm({
+
+                          ...eventForm,
+
+                          venue_name: e.target.value
+
+                        })
+
+                      }
+
+                    />
+
+                    <input
+
+                      style={fieldStyle}
+
+                      placeholder="Street address"
+
+                      value={eventForm.address}
+
+                      onChange={(e) =>
+
+                        setEventForm({
+
+                          ...eventForm,
+
+                          address: e.target.value
+
+                        })
+
+                      }
+
+                    />
+
+                    <input
+
+                      style={fieldStyle}
+
+                      placeholder="Town"
+
+                      value={eventForm.town}
+
+                      onChange={(e) =>
+
+                        setEventForm({ ...eventForm, town: e.target.value })
+
+                      }
+
+                      required
+
+                    />
+
+                    <input
+
+                      style={fieldStyle}
+
+                      placeholder="County"
+
+                      value={eventForm.county}
+
+                      onChange={(e) =>
+
+                        setEventForm({ ...eventForm, county: e.target.value })
+
+                      }
+
+                    />
+
+                    <input
+
+                      style={fieldStyle}
+
+                      placeholder="Postcode"
+
+                      value={eventForm.postcode}
+
+                      onChange={(e) =>
+
+                        setEventForm({
+
+                          ...eventForm,
+
+                          postcode: e.target.value
+
+                        })
+
+                      }
+
+                    />
+
+                    <label>Event start date and time</label>
+
+                    <input
+
+                      style={fieldStyle}
+
+                      type="datetime-local"
+
+                      value={eventForm.start_date}
+
+                      onChange={(e) =>
+
+                        setEventForm({
+
+                          ...eventForm,
+
+                          start_date: e.target.value
+
+                        })
+
+                      }
+
+                      required
+
+                    />
+
+                    <label>Event end date and time (optional)</label>
+
+                    <input
+
+                      style={fieldStyle}
+
+                      type="datetime-local"
+
+                      value={eventForm.end_date}
+
+                      onChange={(e) =>
+
+                        setEventForm({
+
+                          ...eventForm,
+
+                          end_date: e.target.value
+
+                        })
+
+                      }
+
+                    />
+
+                    <input
+
+                      style={fieldStyle}
+
+                      type="number"
+
+                      min="0"
+
+                      step="0.01"
+
+                      placeholder="Ticket price (£)"
+
+                      value={eventForm.ticket_price}
+
+                      onChange={(e) =>
+
+                        setEventForm({
+
+                          ...eventForm,
+
+                          ticket_price: e.target.value
+
+                        })
+
+                      }
+
+                    />
+
+                    <input
+
+                      style={fieldStyle}
+
+                      type="number"
+
+                      min="0"
+
+                      placeholder="Minimum age (optional)"
+
+                      value={eventForm.minimum_age}
+
+                      onChange={(e) =>
+
+                        setEventForm({
+
+                          ...eventForm,
+
+                          minimum_age: e.target.value
+
+                        })
+
+                      }
+
+                    />
+
+                    <input
+
+                      style={fieldStyle}
+
+                      type="number"
+
+                      min="0"
+
+                      placeholder="Maximum age (optional)"
+
+                      value={eventForm.maximum_age}
+
+                      onChange={(e) =>
+
+                        setEventForm({
+
+                          ...eventForm,
+
+                          maximum_age: e.target.value
+
+                        })
+
+                      }
+
+                    />
+
+                    <input
+
+                      style={fieldStyle}
+
+                      type="url"
+
+                      placeholder="Event website or booking link (optional)"
+
+                      value={eventForm.website_url}
+
+                      onChange={(e) =>
+
+                        setEventForm({
+
+                          ...eventForm,
+
+                          website_url: e.target.value
+
+                        })
+
+                      }
+
+                    />
+
+                    <button
+
+                      className="hero-button"
+
+                      type="submit"
+
+                      disabled={authLoading}
+
+                    >
+
+                      {authLoading ? 'Submitting...' : 'Submit event for approval'}
+
+                    </button>
+
+                  </form>
+
+                </>
+
+              )}
+
+              <button
+
+                className="category"
+
+                onClick={handleLogout}
+
+                style={{ marginTop: '20px' }}
+
+              >
+
+                Log out
+
+              </button>
+
+            </>
+
+          )}
+
+          {authMessage && (
+
+            <p className="message">{authMessage}</p>
+
+          )}
+
+          <button
+
+            className="category"
+
+            onClick={() => setShowOrganiser(false)}
+
+          >
+
+            Close
+
+          </button>
+
+        </section>
+
+      )}
 
       <section className="hero">
 
@@ -368,11 +1464,7 @@ export default function App() {
 
           </div>
 
-          <span className="event-count">
-
-            {events.length} events
-
-          </span>
+          <span className="event-count">{events.length} events</span>
 
         </div>
 
@@ -394,11 +1486,7 @@ export default function App() {
 
           <button
 
-            className={
-
-              category === 'All' ? 'category active' : 'category'
-
-            }
+            className={category === 'All' ? 'category active' : 'category'}
 
             onClick={() => setCategory('All')}
 
@@ -416,11 +1504,7 @@ export default function App() {
 
               className={
 
-                category === item.id
-
-                  ? 'category active'
-
-                  : 'category'
+                category === item.id ? 'category active' : 'category'
 
               }
 
@@ -438,19 +1522,11 @@ export default function App() {
 
         {loading && (
 
-          <p className="message">
-
-            Loading family adventures...
-
-          </p>
+          <p className="message">Loading family adventures...</p>
 
         )}
 
-        {error && (
-
-          <p className="message error">{error}</p>
-
-        )}
+        {error && <p className="message error">{error}</p>}
 
         {!loading && !error && visibleEvents.length === 0 && (
 
@@ -460,11 +1536,7 @@ export default function App() {
 
             <h3>No events found</h3>
 
-            <p>
-
-              Try another search or choose a different category.
-
-            </p>
+            <p>Try another search or choose a different category.</p>
 
           </div>
 
@@ -568,9 +1640,7 @@ export default function App() {
 
                   <p className="event-description">
 
-                    {event.description ||
-
-                      'A great day out for the family.'}
+                    {event.description || 'A great day out for the family.'}
 
                   </p>
 
@@ -590,11 +1660,7 @@ export default function App() {
 
                   <div className="event-footer">
 
-                    <strong>
-
-                      {formatPrice(event.ticket_price)}
-
-                    </strong>
+                    <strong>{formatPrice(event.ticket_price)}</strong>
 
                     <span>
 
@@ -620,11 +1686,7 @@ export default function App() {
 
       <section className="advertise">
 
-        <span className="eyebrow">
-
-          ARE YOU AN EVENT ORGANISER?
-
-        </span>
+        <span className="eyebrow">ARE YOU AN EVENT ORGANISER?</span>
 
         <h2>Get your event noticed.</h2>
 
@@ -632,9 +1694,29 @@ export default function App() {
 
           Reach families looking for their next great day out.
 
-          Advertising packages are coming soon.
+          Create an organiser account and submit your event for approval.
 
         </p>
+
+        <button
+
+          className="hero-button"
+
+          onClick={() => {
+
+            setShowOrganiser(true);
+
+            setAuthMode('signup');
+
+            setAuthMessage('');
+
+          }}
+
+        >
+
+          Register your business →
+
+        </button>
 
       </section>
 
