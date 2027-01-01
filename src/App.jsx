@@ -111,7 +111,25 @@ const [dashboardLoading, setDashboardLoading] = useState(false);
   });
 
   useEffect(() => {
+async function loadMyEvents() {
+  if (!supabase || !organiser) return;
 
+  setDashboardLoading(true);
+
+  const { data, error } = await supabase
+    .from('events')
+    .select('*')
+    .eq('organiser_id', organiser.id)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    setAuthMessage(error.message);
+  } else {
+    setMyEvents(data || []);
+  }
+
+  setDashboardLoading(false);
+}
   if (!supabase || !organiser) return;
 
   setDashboardLoading(true);
