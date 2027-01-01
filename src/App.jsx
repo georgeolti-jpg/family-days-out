@@ -186,11 +186,24 @@ setLoading(false);
       }}
     />
   ) : (
+    <div className="event-picture">
+
+  {eventImages.find((image) => image.event_id === event.id) ? (
+    <img
+      src={eventImages.find((image) => image.event_id === event.id).image_url}
+      alt={event.title}
+      style={{
+        width: '100%',
+        height: '100%',
+        objectFit: 'cover',
+        borderRadius: '12px'
+      }}
+    />
+  ) : (
     <span className="event-picture-icon">
       {eventCategory?.icon || '🎉'}
     </span>
   )}
-</div>
 
   {eventImages.find((image) => image.event_id === event.id) ? (
     <img
