@@ -1,3 +1,5 @@
+
+
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { createClient } from '@supabase/supabase-js';
@@ -254,7 +256,7 @@ export default function App() {
 
   }
 
-  // Remove the Founding Organiser number without deleting the account.
+  // Remove your own Founding Organiser number without deleting your account.
 
   async function removeFoundingNumber() {
 
@@ -291,6 +293,48 @@ export default function App() {
       setOrganiser(data);
 
       setMessage('Your Founding Organiser number has been removed.');
+
+      await loadPublic();
+
+    }
+
+    setBusy(false);
+
+  }
+
+  // ADMIN: Remove an individual organiser from the public Founding Organisers list.
+
+  // Their business account and events are NOT deleted.
+
+  async function removeFoundingOrganiser(org) {
+
+    if (!isAdmin || !supabase) return;
+
+    if (!window.confirm(
+
+      `Remove ${org.business_name} from Founding Organisers? Their account and events will remain.`
+
+    )) return;
+
+    setBusy(true);
+
+    setMessage('');
+
+    const { error } = await supabase
+
+      .from('organisers')
+
+      .update({ founding_organiser_number: null })
+
+      .eq('id', org.id);
+
+    if (error) {
+
+      setMessage('Could not remove organiser: ' + error.message);
+
+    } else {
+
+      setMessage(`${org.business_name} has been removed from Founding Organisers.`);
 
       await loadPublic();
 
@@ -595,7 +639,8 @@ export default function App() {
     setPreviews(old => old.filter((_, i) => i !== index));
 
   }
-    async function uploadPhotos(eventId) {
+
+  async function uploadPhotos(eventId) {
 
     if (!files.length) return;
 
@@ -1262,7 +1307,8 @@ export default function App() {
     />
 
   );
-    if (selected) {
+
+  if (selected) {
 
     const cat = categories.find(x => x.id === selected.category_id);
 
@@ -2688,7 +2734,65 @@ export default function App() {
 
               >
 
-                <div style={{ fontSize: 28 }}>🏆</div>
+                {/* Trophy and admin-only remove button */}
+
+                <div style={{
+
+                  display: 'flex',
+
+                  justifyContent: 'space-between',
+
+                  alignItems: 'center'
+
+                }}>
+
+                  <span style={{ fontSize: 28 }}>🏆</span>
+
+                  {isAdmin && (
+
+                    <button
+
+                      type="button"
+
+                      title="Remove this Founding Organiser"
+
+                      aria-label={`Remove ${org.business_name} from Founding Organisers`}
+
+                      onClick={() => removeFoundingOrganiser(org)}
+
+                      disabled={busy}
+
+                      style={{
+
+                        background: '#fee2e2',
+
+                        color: '#991b1b',
+
+                        border: 'none',
+
+                        borderRadius: '50%',
+
+                        width: 30,
+
+                        height: 30,
+
+                        fontSize: 18,
+
+                        fontWeight: 'bold',
+
+                        cursor: 'pointer'
+
+                      }}
+
+                    >
+
+                      ×
+
+                    </button>
+
+                  )}
+
+                </div>
 
                 <strong>#{org.founding_organiser_number}</strong>
 
@@ -2717,6 +2821,16 @@ export default function App() {
             {foundingOrganisers.length} of 100 founding places claimed.
 
           </p>
+
+          {message && (
+
+            <p className="message" style={{ textAlign: 'center' }}>
+
+              {message}
+
+            </p>
+
+          )}
 
         </section>
 
