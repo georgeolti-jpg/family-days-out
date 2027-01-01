@@ -174,6 +174,23 @@ setLoading(false);
         </button>
 
         <div className="event-picture">
+  {eventImages.find((image) => image.event_id === selectedEvent.id) ? (
+    <img
+      src={eventImages.find((image) => image.event_id === selectedEvent.id).image_url}
+      alt={selectedEvent.title}
+      style={{
+        width: '100%',
+        height: '220px',
+        objectFit: 'cover',
+        borderRadius: '12px'
+      }}
+    />
+  ) : (
+    <span className="event-picture-icon">
+      {eventCategory?.icon || '🎉'}
+    </span>
+  )}
+</div>
 
   {eventImages.find((image) => image.event_id === event.id) ? (
     <img
