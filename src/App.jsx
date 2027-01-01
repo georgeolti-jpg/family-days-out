@@ -163,6 +163,48 @@ export default function App() {
   }
 
   async function loadPublic() {
+  if (!supabase) {
+    setError('Supabase connection details are not configured.');
+    setLoading(false);
+    return;
+  }
+
+  const [e, c, i, f] = await Promise.all([
+    supabase.from('events')
+      .select('*')
+      .eq('status', 'approved')
+      .order('start_date'),
+
+    supabase.from('categories')
+      .select('*')
+      .order('name'),
+
+    supabase.from('event_images')
+      .select('*')
+      .order('display_order'),
+
+    supabase.from('public_founding_organisers')
+      .select('id,business_name,founding_organiser_number')
+      .order('founding_organiser_number')
+      .limit(100)
+  ]);
+
+  if (e.error) setError(e.error.message);
+  else setEvents(e.data || []);
+
+  if (c.error) setError(c.error.message);
+  else setCategories(c.data || []);
+
+  if (!i.error) setImages(i.data || []);
+
+  if (f.error) {
+    console.error('Founding organisers:', f.error.message);
+  } else {
+    setFoundingOrganisers(f.data || []);
+  }
+
+  setLoading(false);
+}
 
     if (!supabase) {
 
