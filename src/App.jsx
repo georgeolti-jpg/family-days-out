@@ -103,8 +103,8 @@ export default function App() {
           .includes(search.toLowerCase());
 
       const matchesCategory =
-
-        category === 'All' || event.category_id === category;
+        
+  category === 'All' || String(event.category_id) === String(category);
 
       return matchesSearch && matchesCategory;
 
