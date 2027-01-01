@@ -77,16 +77,18 @@ const [eventResult, categoryResult, imageResult] = await Promise.all([
       }
 
       if (categoryResult.error) {
+  setError(categoryResult.error.message);
+} else {
+  setCategories(categoryResult.data || []);
+}
 
-        setError(categoryResult.error.message);
+if (imageResult.error) {
+  console.error('Error loading event images:', imageResult.error.message);
+} else {
+  setEventImages(imageResult.data || []);
+}
 
-      } else {
-
-        setCategories(categoryResult.data || []);
-
-      }
-
-      setLoading(false);
+setLoading(false);
 
     }
 
