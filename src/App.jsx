@@ -2461,7 +2461,58 @@ export default function App() {
         </section>
 
       )}
+{showFounders && (
+  <section style={panel}>
+    <button
+      style={btn}
+      onClick={() => setShowFounders(false)}
+    >
+      ← Back to home
+    </button>
 
+    <div style={{ textAlign: 'center', padding: 20 }}>
+      <h1>🏆 Founding Organisers</h1>
+      <h3>Celebrating our first 100 supporters</h3>
+      <p>
+        The businesses helping Family Days Out grow from the very beginning.
+      </p>
+    </div>
+
+    <div style={{
+      display: 'grid',
+      gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))',
+      gap: 12
+    }}>
+      {foundingOrganisers.map(org => (
+        <div
+          key={org.id}
+          style={{
+            background: '#eff6ff',
+            borderRadius: 12,
+            padding: 18,
+            textAlign: 'center',
+            border: '1px solid #bfdbfe'
+          }}
+        >
+          <div style={{ fontSize: 28 }}>🏆</div>
+          <strong>#{org.founding_organiser_number}</strong>
+          <p>{org.business_name}</p>
+          <small>Founding Organiser</small>
+        </div>
+      ))}
+    </div>
+
+    {foundingOrganisers.length === 0 && (
+      <p style={{ textAlign: 'center' }}>
+        Our founding organisers will appear here soon.
+      </p>
+    )}
+
+    <p style={{ textAlign: 'center', marginTop: 20 }}>
+      {foundingOrganisers.length} of 100 founding places claimed.
+    </p>
+  </section>
+)}
       <section className="hero">
 
         <div className="hero-content">
