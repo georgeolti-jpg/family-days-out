@@ -1,5 +1,3 @@
-
-
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { createClient } from '@supabase/supabase-js';
@@ -57,6 +55,26 @@ export default function App() {
   const [phone, setPhone] = useState('');
 
   const [website, setWebsite] = useState('');
+
+  // Used to scroll automatically to the organiser registration form.
+
+  const organiserRef = React.useRef(null);
+
+  useEffect(() => {
+
+    if (showOrganiser && organiserRef.current) {
+
+      organiserRef.current.scrollIntoView({
+
+        behavior: 'smooth',
+
+        block: 'start'
+
+      });
+
+    }
+
+  }, [showOrganiser]);
 
   const [eventForm, setEventForm] = useState({
 
@@ -626,7 +644,9 @@ export default function App() {
 
     borderRadius: '14px',
 
-    boxShadow: '0 2px 14px rgba(0,0,0,0.08)'
+    boxShadow: '0 2px 14px rgba(0,0,0,0.08)',
+
+    scrollMarginTop: '20px'
 
   };
 
@@ -770,7 +790,7 @@ export default function App() {
 
       {showOrganiser && (
 
-        <section style={panelStyle}>
+        <section ref={organiserRef} style={panelStyle}>
 
           {!user ? (
 
@@ -1366,7 +1386,11 @@ export default function App() {
 
                     >
 
-                      {authLoading ? 'Submitting...' : 'Submit event for approval'}
+                      {authLoading
+
+                        ? 'Submitting...'
+
+                        : 'Submit event for approval'}
 
                     </button>
 
@@ -1704,11 +1728,11 @@ export default function App() {
 
           onClick={() => {
 
-            setShowOrganiser(true);
-
             setAuthMode('signup');
 
             setAuthMessage('');
+
+            setShowOrganiser(true);
 
           }}
 
