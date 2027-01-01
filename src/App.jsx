@@ -254,6 +254,52 @@ export default function App() {
 
   }
 
+  // Remove the Founding Organiser number without deleting the account.
+
+  async function removeFoundingNumber() {
+
+    if (!organiser || !supabase) return;
+
+    if (!window.confirm(
+
+      'Remove your Founding Organiser number? Your business account and events will remain safe.'
+
+    )) return;
+
+    setBusy(true);
+
+    setMessage('');
+
+    const { data, error } = await supabase
+
+      .from('organisers')
+
+      .update({ founding_organiser_number: null })
+
+      .eq('id', organiser.id)
+
+      .select()
+
+      .single();
+
+    if (error) {
+
+      setMessage('Could not remove founding number: ' + error.message);
+
+    } else {
+
+      setOrganiser(data);
+
+      setMessage('Your Founding Organiser number has been removed.');
+
+      await loadPublic();
+
+    }
+
+    setBusy(false);
+
+  }
+
   async function loadDashboard(profile = organiser, admin = isAdmin) {
 
     if (!supabase) return;
@@ -549,8 +595,7 @@ export default function App() {
     setPreviews(old => old.filter((_, i) => i !== index));
 
   }
-
-  async function uploadPhotos(eventId) {
+    async function uploadPhotos(eventId) {
 
     if (!files.length) return;
 
@@ -1217,8 +1262,7 @@ export default function App() {
     />
 
   );
-
-  if (selected) {
+    if (selected) {
 
     const cat = categories.find(x => x.id === selected.category_id);
 
@@ -1964,25 +2008,75 @@ export default function App() {
 
                   <p>{organiser.contact_email}</p>
 
-                  {organiser.founding_organiser_number != null && (
+                  {organiser.founding_organiser_number != null ? (
+
+                    <>
+
+                      <p style={{
+
+                        display: 'inline-block',
+
+                        background: '#eff6ff',
+
+                        color: '#1d4ed8',
+
+                        padding: '8px 12px',
+
+                        borderRadius: 8,
+
+                        fontWeight: 'bold'
+
+                      }}>
+
+                        🏆 Founding Organiser #{organiser.founding_organiser_number}
+
+                      </p>
+
+                      <div>
+
+                        <button
+
+                          type="button"
+
+                          style={{
+
+                            ...btn,
+
+                            background: '#fee2e2',
+
+                            borderColor: '#fca5a5',
+
+                            color: '#991b1b'
+
+                          }}
+
+                          disabled={busy}
+
+                          onClick={removeFoundingNumber}
+
+                        >
+
+                          {busy ? 'Please wait...' : 'Remove Founding Organiser'}
+
+                        </button>
+
+                      </div>
+
+                    </>
+
+                  ) : (
 
                     <p style={{
 
-                      display: 'inline-block',
+                      background: '#f8fafc',
 
-                      background: '#eff6ff',
+                      padding: 12,
 
-                      color: '#1d4ed8',
-
-                      padding: '8px 12px',
-
-                      borderRadius: 8,
-
-                      fontWeight: 'bold'
+                      borderRadius: 8
 
                     }}>
 
-                      🏆 Founding Organiser #{organiser.founding_organiser_number}
+                      You are not currently listed as a Founding Organiser.
 
                     </p>
 
