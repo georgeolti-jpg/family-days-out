@@ -18,13 +18,15 @@ const emptyEventForm = {
 
   title: '', description: '', category_id: '', venue_name: '',
 
-  address: '', town: '', county: '', postcode: '', start_date: '',
+  address: '', town: '', county: '', postcode: '',
 
-  end_date: '', ticket_price: '0', minimum_age: '',
+  start_date: '', end_date: '', ticket_price: '0',
 
-  maximum_age: '', website_url: ''
+  minimum_age: '', maximum_age: '', website_url: ''
 
 };
+
+const MAX_PHOTOS = 8;
 
 export default function App() {
 
@@ -76,17 +78,61 @@ export default function App() {
 
   const [eventForm, setEventForm] = useState(emptyEventForm);
 
-  const [selectedImageFile, setSelectedImageFile] = useState(null);
+  const [selectedImageFiles, setSelectedImageFiles] = useState([]);
 
-  const [imagePreview, setImagePreview] = useState('');
+  const [imagePreviews, setImagePreviews] = useState([]);
 
   const organiserRef = React.useRef(null);
+
+  const fieldStyle = {
+
+    display: 'block',
+
+    width: '100%',
+
+    padding: '12px',
+
+    marginBottom: '12px',
+
+    border: '1px solid #ccc',
+
+    borderRadius: '8px',
+
+    boxSizing: 'border-box',
+
+    fontSize: '16px'
+
+  };
+
+  const panelStyle = {
+
+    maxWidth: '650px',
+
+    margin: '25px auto',
+
+    padding: '22px',
+
+    background: '#fff',
+
+    borderRadius: '14px',
+
+    boxShadow: '0 2px 14px rgba(0,0,0,0.08)',
+
+    scrollMarginTop: '20px'
+
+  };
 
   useEffect(() => {
 
     if (showOrganiser && organiserRef.current) {
 
-      organiserRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      organiserRef.current.scrollIntoView({
+
+        behavior: 'smooth',
+
+        block: 'start'
+
+      });
 
     }
 
@@ -96,15 +142,73 @@ export default function App() {
 
     return () => {
 
-      if (imagePreview && imagePreview.startsWith('blob:')) {
+      imagePreviews.forEach(url => {
 
-        URL.revokeObjectURL(imagePreview);
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url);
 
-      }
+      });
 
     };
 
-  }, [imagePreview]);
+  }, [imagePreviews]);
+
+  function formatDate(value) {
+
+    if (!value) return 'Date to be confirmed';
+
+    return new Date(value).toLocaleDateString('en-GB', {
+
+      day: 'numeric',
+
+      month: 'short',
+
+      year: 'numeric'
+
+    });
+
+  }
+
+  function formatPrice(value) {
+
+    return Number(value) === 0
+
+      ? 'Free'
+
+      : `£${Number(value).toFixed(2)}`;
+
+  }
+
+  function toLocalDateTime(value) {
+
+    if (!value) return '';
+
+    const date = new Date(value);
+
+    const localDate = new Date(
+
+      date.getTime() - date.getTimezoneOffset() * 60000
+
+    );
+
+    return localDate.toISOString().slice(0, 16);
+
+  }
+
+  async function refreshPublicImages() {
+
+    if (!supabase) return;
+
+    const { data, error } = await supabase
+
+      .from('event_images')
+
+      .select('*')
+
+      .order('display_order', { ascending: true });
+
+    if (!error) setEventImages(data || []);
+
+  }
 
   async function loadMyEvents() {
 
@@ -130,225 +234,29 @@ export default function App() {
 
   }
 
-  async function deleteEvent(eventId) {
+  async function loadOrganiser(userId) {
 
     if (!supabase) return;
 
-    if (!window.confirm('Are you sure you want to delete this event?')) return;
+    const { data, error } = await supabase
 
-    setDashboardLoading(true);
+      .from('organisers')
 
-    setAuthMessage('');
+      .select('*')
 
-    const { error } = await supabase
+      .eq('user_id', userId)
 
-      .from('events')
-
-      .delete()
-
-      .eq('id', eventId);
+      .maybeSingle();
 
     if (error) {
 
       setAuthMessage(error.message);
 
-    } else {
-
-      setAuthMessage('Event deleted successfully.');
-
-      await loadMyEvents();
-
-    }
-
-    setDashboardLoading(false);
-
-  }
-
-  function toLocalDateTime(value) {
-
-    if (!value) return '';
-
-    const date = new Date(value);
-
-    const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-
-    return localDate.toISOString().slice(0, 16);
-
-  }
-
-  function startEditEvent(event) {
-
-    setEditingEventId(event.id);
-
-    setEventForm({
-
-      title: event.title || '',
-
-      description: event.description || '',
-
-      category_id: event.category_id || '',
-
-      venue_name: event.venue_name || '',
-
-      address: event.address || '',
-
-      town: event.town || '',
-
-      county: event.county || '',
-
-      postcode: event.postcode || '',
-
-      start_date: toLocalDateTime(event.start_date),
-
-      end_date: toLocalDateTime(event.end_date),
-
-      ticket_price: String(event.ticket_price ?? 0),
-
-      minimum_age: String(event.minimum_age ?? ''),
-
-      maximum_age: String(event.maximum_age ?? ''),
-
-      website_url: event.website_url || ''
-
-    });
-
-    setSelectedImageFile(null);
-
-    const existingImage = eventImages.find(img => img.event_id === event.id);
-
-    setImagePreview(existingImage?.image_url || '');
-
-    setAuthMessage('Editing: ' + event.title);
-
-    document.getElementById('event-form')?.scrollIntoView({
-
-      behavior: 'smooth',
-
-      block: 'start'
-
-    });
-
-  }
-
-  function cancelEditEvent() {
-
-    setEditingEventId(null);
-
-    setEventForm(emptyEventForm);
-
-    setSelectedImageFile(null);
-
-    setImagePreview('');
-
-    setAuthMessage('Editing cancelled.');
-
-  }
-
-  function handleImageChange(event) {
-
-    const file = event.target.files?.[0];
-
-    if (!file) return;
-
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-
-      setAuthMessage('Please choose a JPG, PNG or WebP image.');
-
-      event.target.value = '';
-
       return;
 
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-
-      setAuthMessage('Your image must be smaller than 5MB.');
-
-      event.target.value = '';
-
-      return;
-
-    }
-
-    setSelectedImageFile(file);
-
-    setImagePreview(URL.createObjectURL(file));
-
-    setAuthMessage('');
-
-  }
-
-  async function uploadEventImage(eventId) {
-
-    if (!selectedImageFile || !supabase || !organiser) return null;
-
-    const safeName = selectedImageFile.name.replace(/[^a-zA-Z0-9.-]/g, '-');
-
-    const filePath = `${organiser.id}/${eventId}/${Date.now()}-${safeName}`;
-
-    const { error: uploadError } = await supabase.storage
-
-      .from('event-images')
-
-      .upload(filePath, selectedImageFile, {
-
-        cacheControl: '3600',
-
-        upsert: false
-
-      });
-
-    if (uploadError) throw uploadError;
-
-    const { data: publicData } = supabase.storage
-
-      .from('event-images')
-
-      .getPublicUrl(filePath);
-
-    const imageUrl = publicData.publicUrl;
-
-    const { error: deleteError } = await supabase
-
-      .from('event_images')
-
-      .delete()
-
-      .eq('event_id', eventId);
-
-    if (deleteError) throw deleteError;
-
-    const { error: insertError } = await supabase
-
-      .from('event_images')
-
-      .insert({
-
-        event_id: eventId,
-
-        image_url: imageUrl,
-
-        display_order: 0
-
-      });
-
-    if (insertError) throw insertError;
-
-    return { event_id: eventId, image_url: imageUrl, display_order: 0 };
-
-  }
-
-  async function refreshPublicImages() {
-
-    const { data, error } = await supabase
-
-      .from('event_images')
-
-      .select('*')
-
-      .order('display_order');
-
-    if (!error) setEventImages(data || []);
+    setOrganiser(data || null);
 
   }
 
@@ -358,7 +266,7 @@ export default function App() {
 
       if (!supabase) {
 
-        setError('Supabase connection details are not configured yet.');
+        setError('Supabase connection details are not configured.');
 
         setLoading(false);
 
@@ -366,17 +274,31 @@ export default function App() {
 
       }
 
-      const [eventResult, categoryResult, imageResult] = await Promise.all([
+      const [eventResult, categoryResult, imageResult] =
 
-        supabase.from('events').select('*')
+        await Promise.all([
 
-          .eq('status', 'approved').order('start_date', { ascending: true }),
+          supabase.from('events')
 
-        supabase.from('categories').select('*').order('name'),
+            .select('*')
 
-        supabase.from('event_images').select('*').order('display_order')
+            .eq('status', 'approved')
 
-      ]);
+            .order('start_date', { ascending: true }),
+
+          supabase.from('categories')
+
+            .select('*')
+
+            .order('name'),
+
+          supabase.from('event_images')
+
+            .select('*')
+
+            .order('display_order', { ascending: true })
+
+        ]);
 
       if (eventResult.error) setError(eventResult.error.message);
 
@@ -388,7 +310,7 @@ export default function App() {
 
       if (imageResult.error) {
 
-        console.error('Error loading event images:', imageResult.error.message);
+        console.error(imageResult.error.message);
 
       } else {
 
@@ -407,30 +329,6 @@ export default function App() {
   useEffect(() => {
 
     if (!supabase) return;
-
-    async function loadOrganiser(userId) {
-
-      const { data, error } = await supabase
-
-        .from('organisers')
-
-        .select('*')
-
-        .eq('user_id', userId)
-
-        .maybeSingle();
-
-      if (error) {
-
-        setAuthMessage(error.message);
-
-        return;
-
-      }
-
-      setOrganiser(data || null);
-
-    }
 
     supabase.auth.getSession().then(({ data }) => {
 
@@ -484,15 +382,17 @@ export default function App() {
 
     return events.filter(event => {
 
-      const matchesSearch =
+      const text =
 
-        `${event.title} ${event.town} ${event.county} ${event.description || ''}`
+        `${event.title} ${event.town} ${event.county} ${event.description || ''}`;
 
-          .toLowerCase().includes(search.toLowerCase());
+      const matchesSearch = text.toLowerCase().includes(search.toLowerCase());
 
       const matchesCategory =
 
-        category === 'All' || String(event.category_id) === String(category);
+        category === 'All' ||
+
+        String(event.category_id) === String(category);
 
       return matchesSearch && matchesCategory;
 
@@ -514,21 +414,413 @@ export default function App() {
 
   }
 
-  function formatDate(value) {
+  function getEventPhotos(eventId) {
 
-    if (!value) return 'Date to be confirmed';
+    return eventImages
 
-    return new Date(value).toLocaleDateString('en-GB', {
+      .filter(img => img.event_id === eventId)
 
-      day: 'numeric', month: 'short', year: 'numeric'
+      .sort((a, b) => {
+
+        if (a.is_cover && !b.is_cover) return -1;
+
+        if (!a.is_cover && b.is_cover) return 1;
+
+        return (a.display_order || 0) - (b.display_order || 0);
+
+      });
+
+  }
+
+  function getCoverPhoto(eventId) {
+
+    const photos = getEventPhotos(eventId);
+
+    return photos.find(photo => photo.is_cover) || photos[0] || null;
+
+  }
+
+  function clearNewPhotos() {
+
+    imagePreviews.forEach(url => {
+
+      if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+
+    });
+
+    setSelectedImageFiles([]);
+
+    setImagePreviews([]);
+
+  }
+
+  function handleImageChange(event) {
+
+    const files = Array.from(event.target.files || []);
+
+    if (!files.length) return;
+
+    const existingCount = editingEventId
+
+      ? getEventPhotos(editingEventId).length
+
+      : 0;
+
+    if (existingCount + selectedImageFiles.length + files.length > MAX_PHOTOS) {
+
+      setAuthMessage(`You can have a maximum of ${MAX_PHOTOS} photos per event.`);
+
+      event.target.value = '';
+
+      return;
+
+    }
+
+    for (const file of files) {
+
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+
+        setAuthMessage('Please use JPG, PNG or WebP images.');
+
+        event.target.value = '';
+
+        return;
+
+      }
+
+      if (file.size > 5 * 1024 * 1024) {
+
+        setAuthMessage('Each image must be smaller than 5MB.');
+
+        event.target.value = '';
+
+        return;
+
+      }
+
+    }
+
+    setSelectedImageFiles(current => [...current, ...files]);
+
+    setImagePreviews(current => [
+
+      ...current,
+
+      ...files.map(file => URL.createObjectURL(file))
+
+    ]);
+
+    setAuthMessage('');
+
+    event.target.value = '';
+
+  }
+
+  function removeNewPhoto(index) {
+
+    const url = imagePreviews[index];
+
+    if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
+
+    setSelectedImageFiles(current =>
+
+      current.filter((_, i) => i !== index)
+
+    );
+
+    setImagePreviews(current =>
+
+      current.filter((_, i) => i !== index)
+
+    );
+
+  }
+
+  async function uploadEventImages(eventId) {
+
+    if (!selectedImageFiles.length) return;
+
+    if (!supabase || !organiser) {
+
+      throw new Error('Organiser account not available.');
+
+    }
+
+    const existingPhotos = getEventPhotos(eventId);
+
+    const uploadedRows = [];
+
+    for (let i = 0; i < selectedImageFiles.length; i++) {
+
+      const file = selectedImageFiles[i];
+
+      const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, '-');
+
+      const filePath =
+
+        `${organiser.id}/${eventId}/${Date.now()}-${i}-${safeName}`;
+
+      const { error: uploadError } = await supabase.storage
+
+        .from('event-images')
+
+        .upload(filePath, file, {
+
+          cacheControl: '3600',
+
+          upsert: false
+
+        });
+
+      if (uploadError) throw uploadError;
+
+      const { data: publicData } = supabase.storage
+
+        .from('event-images')
+
+        .getPublicUrl(filePath);
+
+      uploadedRows.push({
+
+        event_id: eventId,
+
+        image_url: publicData.publicUrl,
+
+        display_order: existingPhotos.length + i,
+
+        is_cover: existingPhotos.length === 0 && i === 0
+
+      });
+
+    }
+
+    const { error } = await supabase
+
+      .from('event_images')
+
+      .insert(uploadedRows);
+
+    if (error) throw error;
+
+    await refreshPublicImages();
+
+  }
+
+  function getStoragePath(imageUrl) {
+
+    const marker = '/storage/v1/object/public/event-images/';
+
+    if (!imageUrl || !imageUrl.includes(marker)) {
+
+      return null;
+
+    }
+
+    return decodeURIComponent(imageUrl.split(marker)[1]);
+
+  }
+
+  async function deleteEventImage(photo) {
+
+    if (!supabase || !organiser) return;
+
+    if (!window.confirm('Delete this photo?')) return;
+
+    setDashboardLoading(true);
+
+    setAuthMessage('');
+
+    try {
+
+      const storagePath = getStoragePath(photo.image_url);
+
+      if (storagePath) {
+
+        const { error: storageError } = await supabase.storage
+
+          .from('event-images')
+
+          .remove([storagePath]);
+
+        if (storageError) throw storageError;
+
+      }
+
+      const { error } = await supabase
+
+        .from('event_images')
+
+        .delete()
+
+        .eq('id', photo.id)
+
+        .eq('event_id', photo.event_id);
+
+      if (error) throw error;
+
+      await refreshPublicImages();
+
+      setAuthMessage('Photo deleted successfully.');
+
+    } catch (err) {
+
+      setAuthMessage('Could not delete photo: ' + err.message);
+
+    }
+
+    setDashboardLoading(false);
+
+  }
+
+  async function setCoverPhoto(photo) {
+
+    if (!supabase) return;
+
+    setDashboardLoading(true);
+
+    setAuthMessage('');
+
+    const { error: clearError } = await supabase
+
+      .from('event_images')
+
+      .update({ is_cover: false })
+
+      .eq('event_id', photo.event_id);
+
+    if (clearError) {
+
+      setAuthMessage(clearError.message);
+
+      setDashboardLoading(false);
+
+      return;
+
+    }
+
+    const { error: coverError } = await supabase
+
+      .from('event_images')
+
+      .update({ is_cover: true })
+
+      .eq('id', photo.id)
+
+      .eq('event_id', photo.event_id);
+
+    if (coverError) {
+
+      setAuthMessage(coverError.message);
+
+    } else {
+
+      setAuthMessage('Cover photo updated!');
+
+      await refreshPublicImages();
+
+    }
+
+    setDashboardLoading(false);
+
+  }
+
+  function startEditEvent(event) {
+
+    setEditingEventId(event.id);
+
+    setEventForm({
+
+      title: event.title || '',
+
+      description: event.description || '',
+
+      category_id: event.category_id || '',
+
+      venue_name: event.venue_name || '',
+
+      address: event.address || '',
+
+      town: event.town || '',
+
+      county: event.county || '',
+
+      postcode: event.postcode || '',
+
+      start_date: toLocalDateTime(event.start_date),
+
+      end_date: toLocalDateTime(event.end_date),
+
+      ticket_price: String(event.ticket_price ?? 0),
+
+      minimum_age: String(event.minimum_age ?? ''),
+
+      maximum_age: String(event.maximum_age ?? ''),
+
+      website_url: event.website_url || ''
+
+    });
+
+    clearNewPhotos();
+
+    setAuthMessage('Editing: ' + event.title);
+
+    document.getElementById('event-form')?.scrollIntoView({
+
+      behavior: 'smooth',
+
+      block: 'start'
 
     });
 
   }
 
-  function formatPrice(value) {
+  function cancelEditEvent() {
 
-    return Number(value) === 0 ? 'Free' : `£${Number(value).toFixed(2)}`;
+    setEditingEventId(null);
+
+    setEventForm(emptyEventForm);
+
+    clearNewPhotos();
+
+    setAuthMessage('Editing cancelled.');
+
+  }
+
+  async function deleteEvent(eventId) {
+
+    if (!supabase) return;
+
+    if (!window.confirm('Are you sure you want to delete this event?')) return;
+
+    setDashboardLoading(true);
+
+    setAuthMessage('');
+
+    const { error } = await supabase
+
+      .from('events')
+
+      .delete()
+
+      .eq('id', eventId)
+
+      .eq('organiser_id', organiser.id);
+
+    if (error) {
+
+      setAuthMessage(error.message);
+
+    } else {
+
+      setAuthMessage('Event deleted successfully.');
+
+      await loadMyEvents();
+
+      await refreshPublicImages();
+
+    }
+
+    setDashboardLoading(false);
 
   }
 
@@ -546,13 +838,23 @@ export default function App() {
 
       if (authMode === 'signup') {
 
-        const { data, error } = await supabase.auth.signUp({ email, password });
+        const { data, error } = await supabase.auth.signUp({
+
+          email,
+
+          password
+
+        });
 
         if (error) throw error;
 
         if (!data.session || !data.user) {
 
-          setAuthMessage('Your account has been created. Please check your email to confirm your account, then log in.');
+          setAuthMessage(
+
+            'Your account has been created. Please check your email to confirm your account, then log in.'
+
+          );
 
           return;
 
@@ -590,7 +892,13 @@ export default function App() {
 
       } else {
 
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        const { data, error } = await supabase.auth.signInWithPassword({
+
+          email,
+
+          password
+
+        });
 
         if (error) throw error;
 
@@ -610,7 +918,15 @@ export default function App() {
 
         setOrganiser(profile);
 
-        setAuthMessage(profile ? 'Welcome back!' : 'Your account is ready. Please complete your business profile.');
+        setAuthMessage(
+
+          profile
+
+            ? 'Welcome back!'
+
+            : 'Your account is ready. Please complete your business profile.'
+
+        );
 
       }
 
@@ -658,9 +974,11 @@ export default function App() {
 
       .single();
 
-    if (error) setAuthMessage(error.message);
+    if (error) {
 
-    else {
+      setAuthMessage(error.message);
+
+    } else {
 
       setOrganiser(data);
 
@@ -710,6 +1028,22 @@ export default function App() {
 
     }
 
+    if (
+
+      editingEventId &&
+
+      getEventPhotos(editingEventId).length + selectedImageFiles.length > MAX_PHOTOS
+
+    ) {
+
+      setAuthMessage(`You can have a maximum of ${MAX_PHOTOS} photos per event.`);
+
+      setAuthLoading(false);
+
+      return;
+
+    }
+
     const newEvent = {
 
       organiser_id: organiser.id,
@@ -740,9 +1074,17 @@ export default function App() {
 
       ticket_price: Number(eventForm.ticket_price || 0),
 
-      minimum_age: eventForm.minimum_age ? Number(eventForm.minimum_age) : null,
+      minimum_age: eventForm.minimum_age
 
-      maximum_age: eventForm.maximum_age ? Number(eventForm.maximum_age) : null,
+        ? Number(eventForm.minimum_age)
+
+        : null,
+
+      maximum_age: eventForm.maximum_age
+
+        ? Number(eventForm.maximum_age)
+
+        : null,
 
       website_url: eventForm.website_url || null
 
@@ -790,11 +1132,9 @@ export default function App() {
 
       }
 
-      if (selectedImageFile) {
+      if (selectedImageFiles.length) {
 
-        await uploadEventImage(savedEvent.id);
-
-        await refreshPublicImages();
+        await uploadEventImages(savedEvent.id);
 
       }
 
@@ -812,15 +1152,21 @@ export default function App() {
 
       setEventForm(emptyEventForm);
 
-      setSelectedImageFile(null);
-
-      setImagePreview('');
+      clearNewPhotos();
 
       await loadMyEvents();
 
+      await refreshPublicImages();
+
     } catch (err) {
 
-      setAuthMessage('Event saved, but there was a problem uploading the photo or saving the image: ' + (err.message || 'Unknown error'));
+      setAuthMessage(
+
+        'There was a problem saving your event or photos: ' +
+
+        (err.message || 'Unknown error')
+
+      );
 
       await loadMyEvents();
 
@@ -830,49 +1176,17 @@ export default function App() {
 
   }
 
-  const fieldStyle = {
-
-    display: 'block',
-
-    width: '100%',
-
-    padding: '12px',
-
-    marginBottom: '12px',
-
-    border: '1px solid #ccc',
-
-    borderRadius: '8px',
-
-    boxSizing: 'border-box',
-
-    fontSize: '16px'
-
-  };
-
-  const panelStyle = {
-
-    maxWidth: '650px',
-
-    margin: '25px auto',
-
-    padding: '22px',
-
-    background: '#fff',
-
-    borderRadius: '14px',
-
-    boxShadow: '0 2px 14px rgba(0,0,0,0.08)',
-
-    scrollMarginTop: '20px'
-
-  };
-
   if (selectedEvent) {
 
-    const eventCategory = categories.find(item => item.id === selectedEvent.category_id);
+    const eventCategory = categories.find(
 
-    const selectedImage = eventImages.find(img => img.event_id === selectedEvent.id);
+      item => item.id === selectedEvent.category_id
+
+    );
+
+    const photos = getEventPhotos(selectedEvent.id);
+
+    const cover = getCoverPhoto(selectedEvent.id);
 
     return (
 
@@ -880,7 +1194,13 @@ export default function App() {
 
         <section className="discover">
 
-          <button className="category" onClick={() => setSelectedEvent(null)}>
+          <button
+
+            className="category"
+
+            onClick={() => setSelectedEvent(null)}
+
+          >
 
             ← Back to all events
 
@@ -888,23 +1208,91 @@ export default function App() {
 
           <div className="event-picture">
 
-            {selectedImage ? (
+            {cover ? (
 
-              <img src={selectedImage.image_url} alt={selectedEvent.title}
+              <img
 
-                style={{ width: '100%', height: '220px', objectFit: 'cover', borderRadius: '12px' }} />
+                src={cover.image_url}
+
+                alt={selectedEvent.title}
+
+                style={{
+
+                  width: '100%',
+
+                  maxHeight: '400px',
+
+                  objectFit: 'cover',
+
+                  borderRadius: '12px'
+
+                }}
+
+              />
 
             ) : (
 
-              <span className="event-picture-icon">{eventCategory?.icon || '🎉'}</span>
+              <span className="event-picture-icon">
+
+                {eventCategory?.icon || '🎉'}
+
+              </span>
 
             )}
 
           </div>
 
+          {photos.length > 1 && (
+
+            <div style={{
+
+              display: 'grid',
+
+              gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))',
+
+              gap: '10px',
+
+              marginTop: '12px'
+
+            }}>
+
+              {photos.map(photo => (
+
+                <img
+
+                  key={photo.id}
+
+                  src={photo.image_url}
+
+                  alt={selectedEvent.title}
+
+                  style={{
+
+                    width: '100%',
+
+                    height: '100px',
+
+                    objectFit: 'cover',
+
+                    borderRadius: '9px'
+
+                  }}
+
+                />
+
+              ))}
+
+            </div>
+
+          )}
+
           <div className="event-details">
 
-            <span className="event-category">{eventCategory?.name || 'Family activity'}</span>
+            <span className="event-category">
+
+              {eventCategory?.name || 'Family activity'}
+
+            </span>
 
             <h1>{selectedEvent.title}</h1>
 
@@ -916,11 +1304,33 @@ export default function App() {
 
             <h2>{formatPrice(selectedEvent.ticket_price)}</h2>
 
-            <p>Ages {selectedEvent.minimum_age ?? 'All'}–{selectedEvent.maximum_age ?? 'All'}</p>
+            <p>
+
+              Ages {selectedEvent.minimum_age ?? 'All'}–
+
+              {selectedEvent.maximum_age ?? 'All'}
+
+            </p>
 
             {selectedEvent.website_url && (
 
-              <p><a href={selectedEvent.website_url} target="_blank" rel="noreferrer">Visit event website / booking</a></p>
+              <p>
+
+                <a
+
+                  href={selectedEvent.website_url}
+
+                  target="_blank"
+
+                  rel="noreferrer"
+
+                >
+
+                  Visit event website / booking
+
+                </a>
+
+              </p>
 
             )}
 
@@ -940,15 +1350,25 @@ export default function App() {
 
       <header className="topbar">
 
-        <a className="brand" href="#"><span className="brand-icon">💙</span> Family Days Out</a>
+        <a className="brand" href="#">
 
-        <button className="category" onClick={() => {
+          <span className="brand-icon">💙</span> Family Days Out
 
-          setShowOrganiser(!showOrganiser);
+        </a>
 
-          setAuthMessage('');
+        <button
 
-        }}>
+          className="category"
+
+          onClick={() => {
+
+            setShowOrganiser(!showOrganiser);
+
+            setAuthMessage('');
+
+          }}
+
+        >
 
           {user ? 'Organiser area' : 'Organiser login'}
 
@@ -964,9 +1384,25 @@ export default function App() {
 
             <>
 
-              <h2>{authMode === 'signup' ? 'Create an organiser account' : 'Welcome back'}</h2>
+              <h2>
 
-              <p>{authMode === 'signup' ? 'Register your business to advertise family events and activities.' : 'Log in to manage your events.'}</p>
+                {authMode === 'signup'
+
+                  ? 'Create an organiser account'
+
+                  : 'Welcome back'}
+
+              </h2>
+
+              <p>
+
+                {authMode === 'signup'
+
+                  ? 'Register your business to advertise family events and activities.'
+
+                  : 'Log in to manage your events.'}
+
+              </p>
 
               <form onSubmit={handleAuth}>
 
@@ -974,23 +1410,105 @@ export default function App() {
 
                   <>
 
-                    <input style={fieldStyle} placeholder="Business name" value={businessName} onChange={e => setBusinessName(e.target.value)} required />
+                    <input
 
-                    <input style={fieldStyle} type="tel" placeholder="Contact phone" value={phone} onChange={e => setPhone(e.target.value)} />
+                      style={fieldStyle}
 
-                    <input style={fieldStyle} type="url" placeholder="Business website (optional)" value={website} onChange={e => setWebsite(e.target.value)} />
+                      placeholder="Business name"
+
+                      value={businessName}
+
+                      onChange={e => setBusinessName(e.target.value)}
+
+                      required
+
+                    />
+
+                    <input
+
+                      style={fieldStyle}
+
+                      type="tel"
+
+                      placeholder="Contact phone"
+
+                      value={phone}
+
+                      onChange={e => setPhone(e.target.value)}
+
+                    />
+
+                    <input
+
+                      style={fieldStyle}
+
+                      type="url"
+
+                      placeholder="Business website (optional)"
+
+                      value={website}
+
+                      onChange={e => setWebsite(e.target.value)}
+
+                    />
 
                   </>
 
                 )}
 
-                <input style={fieldStyle} type="email" placeholder="Email address" value={email} onChange={e => setEmail(e.target.value)} required />
+                <input
 
-                <input style={fieldStyle} type="password" placeholder="Password (at least 6 characters)" value={password} onChange={e => setPassword(e.target.value)} minLength={6} required />
+                  style={fieldStyle}
 
-                <button className="hero-button" type="submit" disabled={authLoading}>
+                  type="email"
 
-                  {authLoading ? 'Please wait...' : authMode === 'signup' ? 'Create account' : 'Log in'}
+                  placeholder="Email address"
+
+                  value={email}
+
+                  onChange={e => setEmail(e.target.value)}
+
+                  required
+
+                />
+
+                <input
+
+                  style={fieldStyle}
+
+                  type="password"
+
+                  placeholder="Password (at least 6 characters)"
+
+                  value={password}
+
+                  onChange={e => setPassword(e.target.value)}
+
+                  minLength={6}
+
+                  required
+
+                />
+
+                <button
+
+                  className="hero-button"
+
+                  type="submit"
+
+                  disabled={authLoading}
+
+                >
+
+                  {authLoading
+
+                    ? 'Please wait...'
+
+                    : authMode === 'signup'
+
+                      ? 'Create account'
+
+                      : 'Log in'}
 
                 </button>
 
@@ -998,15 +1516,29 @@ export default function App() {
 
               <p>
 
-                {authMode === 'signup' ? 'Already registered?' : 'Need an account?'}{' '}
+                {authMode === 'signup'
 
-                <button className="category" onClick={() => {
+                  ? 'Already registered?'
 
-                  setAuthMode(authMode === 'signup' ? 'login' : 'signup');
+                  : 'Need an account?'}{' '}
 
-                  setAuthMessage('');
+                <button
 
-                }}>
+                  className="category"
+
+                  onClick={() => {
+
+                    setAuthMode(
+
+                      authMode === 'signup' ? 'login' : 'signup'
+
+                    );
+
+                    setAuthMessage('');
+
+                  }}
+
+                >
 
                   {authMode === 'signup' ? 'Log in' : 'Sign up'}
 
@@ -1032,13 +1564,61 @@ export default function App() {
 
                   <form onSubmit={saveBusinessProfile}>
 
-                    <input style={fieldStyle} placeholder="Business name" value={businessName} onChange={e => setBusinessName(e.target.value)} required />
+                    <input
 
-                    <input style={fieldStyle} type="tel" placeholder="Contact phone" value={phone} onChange={e => setPhone(e.target.value)} />
+                      style={fieldStyle}
 
-                    <input style={fieldStyle} type="url" placeholder="Business website (optional)" value={website} onChange={e => setWebsite(e.target.value)} />
+                      placeholder="Business name"
 
-                    <button className="hero-button" type="submit" disabled={authLoading}>Save business profile</button>
+                      value={businessName}
+
+                      onChange={e => setBusinessName(e.target.value)}
+
+                      required
+
+                    />
+
+                    <input
+
+                      style={fieldStyle}
+
+                      type="tel"
+
+                      placeholder="Contact phone"
+
+                      value={phone}
+
+                      onChange={e => setPhone(e.target.value)}
+
+                    />
+
+                    <input
+
+                      style={fieldStyle}
+
+                      type="url"
+
+                      placeholder="Business website (optional)"
+
+                      value={website}
+
+                      onChange={e => setWebsite(e.target.value)}
+
+                    />
+
+                    <button
+
+                      className="hero-button"
+
+                      type="submit"
+
+                      disabled={authLoading}
+
+                    >
+
+                      Save business profile
+
+                    </button>
 
                   </form>
 
@@ -1054,19 +1634,53 @@ export default function App() {
 
                   <h3>Your events</h3>
 
-                  <button className="category" onClick={loadMyEvents} disabled={dashboardLoading}>
+                  <button
+
+                    className="category"
+
+                    onClick={loadMyEvents}
+
+                    disabled={dashboardLoading}
+
+                  >
 
                     {dashboardLoading ? 'Loading...' : 'Refresh events'}
 
                   </button>
 
-                  {dashboardLoading && <p className="message">Loading your events...</p>}
+                  {dashboardLoading && (
 
-                  {!dashboardLoading && myEvents.length === 0 && <p>You haven't submitted any events yet.</p>}
+                    <p className="message">Loading your events...</p>
+
+                  )}
+
+                  {!dashboardLoading && myEvents.length === 0 && (
+
+                    <p>You haven't submitted any events yet.</p>
+
+                  )}
 
                   {myEvents.map(event => (
 
-                    <div key={event.id} style={{ border: '1px solid #ddd', borderRadius: '10px', padding: '14px', marginTop: '12px', marginBottom: '12px' }}>
+                    <div
+
+                      key={event.id}
+
+                      style={{
+
+                        border: '1px solid #ddd',
+
+                        borderRadius: '10px',
+
+                        padding: '14px',
+
+                        marginTop: '12px',
+
+                        marginBottom: '12px'
+
+                      }}
+
+                    >
 
                       <h4>{event.title}</h4>
 
@@ -1076,15 +1690,157 @@ export default function App() {
 
                       <p>Status: <strong>{event.status}</strong></p>
 
-                      {event.status === 'approved' && <span style={{ color: 'green' }}>Your event is live on the website.</span>}
+                      {event.status === 'approved' && (
+
+                        <span style={{ color: 'green' }}>
+
+                          Your event is live on the website.
+
+                        </span>
+
+                      )}
+
+                      <div style={{
+
+                        display: 'grid',
+
+                        gridTemplateColumns: 'repeat(auto-fill, minmax(90px, 1fr))',
+
+                        gap: '8px',
+
+                        marginTop: '12px'
+
+                      }}>
+
+                        {getEventPhotos(event.id).map(photo => (
+
+                          <div key={photo.id}>
+
+                            <img
+
+                              src={photo.image_url}
+
+                              alt="Event"
+
+                              style={{
+
+                                width: '100%',
+
+                                height: '85px',
+
+                                objectFit: 'cover',
+
+                                borderRadius: '8px',
+
+                                border: photo.is_cover
+
+                                  ? '3px solid #2563eb'
+
+                                  : '1px solid #ddd'
+
+                              }}
+
+                            />
+
+                            {photo.is_cover && (
+
+                              <small>⭐ Cover photo</small>
+
+                            )}
+
+                            <button
+
+                              type="button"
+
+                              className="category"
+
+                              onClick={() => setCoverPhoto(photo)}
+
+                              disabled={dashboardLoading}
+
+                              style={{
+
+                                fontSize: '12px',
+
+                                padding: '5px',
+
+                                marginTop: '4px'
+
+                              }}
+
+                            >
+
+                              Make cover
+
+                            </button>
+
+                            <button
+
+                              type="button"
+
+                              className="category"
+
+                              onClick={() => deleteEventImage(photo)}
+
+                              disabled={dashboardLoading}
+
+                              style={{
+
+                                fontSize: '12px',
+
+                                padding: '5px',
+
+                                marginTop: '4px'
+
+                              }}
+
+                            >
+
+                              Delete photo
+
+                            </button>
+
+                          </div>
+
+                        ))}
+
+                      </div>
 
                       {(event.status === 'pending' || event.status === 'draft') && (
 
                         <>
 
-                          <button className="category" onClick={() => startEditEvent(event)} disabled={dashboardLoading || authLoading} style={{ marginTop: '10px', marginRight: '8px' }}>Edit event</button>
+                          <button
 
-                          <button className="category" onClick={() => deleteEvent(event.id)} disabled={dashboardLoading || authLoading} style={{ marginTop: '10px' }}>Delete event</button>
+                            className="category"
+
+                            onClick={() => startEditEvent(event)}
+
+                            disabled={dashboardLoading || authLoading}
+
+                            style={{ marginTop: '10px', marginRight: '8px' }}
+
+                          >
+
+                            Edit event
+
+                          </button>
+
+                          <button
+
+                            className="category"
+
+                            onClick={() => deleteEvent(event.id)}
+
+                            disabled={dashboardLoading || authLoading}
+
+                            style={{ marginTop: '10px' }}
+
+                          >
+
+                            Delete event
+
+                          </button>
 
                         </>
 
@@ -1096,55 +1852,347 @@ export default function App() {
 
                   <div id="event-form" style={{ scrollMarginTop: '20px' }}>
 
-                    <h3>{editingEventId ? 'Edit your event' : 'Submit a new event'}</h3>
+                    <h3>
 
-                    {editingEventId && <p>Update the details below and save your changes.</p>}
+                      {editingEventId
+
+                        ? 'Edit your event'
+
+                        : 'Submit a new event'}
+
+                    </h3>
 
                     <form onSubmit={submitEvent}>
 
-                      <input style={fieldStyle} placeholder="Event title" value={eventForm.title} onChange={e => setEventForm({ ...eventForm, title: e.target.value })} required />
+                      <input
 
-                      <textarea style={fieldStyle} placeholder="Describe your event" value={eventForm.description} onChange={e => setEventForm({ ...eventForm, description: e.target.value })} required />
+                        style={fieldStyle}
 
-                      <select style={fieldStyle} value={eventForm.category_id} onChange={e => setEventForm({ ...eventForm, category_id: e.target.value })} required>
+                        placeholder="Event title"
+
+                        value={eventForm.title}
+
+                        onChange={e => setEventForm({
+
+                          ...eventForm,
+
+                          title: e.target.value
+
+                        })}
+
+                        required
+
+                      />
+
+                      <textarea
+
+                        style={fieldStyle}
+
+                        placeholder="Describe your event"
+
+                        value={eventForm.description}
+
+                        onChange={e => setEventForm({
+
+                          ...eventForm,
+
+                          description: e.target.value
+
+                        })}
+
+                        required
+
+                      />
+
+                      <select
+
+                        style={fieldStyle}
+
+                        value={eventForm.category_id}
+
+                        onChange={e => setEventForm({
+
+                          ...eventForm,
+
+                          category_id: e.target.value
+
+                        })}
+
+                        required
+
+                      >
 
                         <option value="">Choose a category</option>
 
-                        {categories.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                        {categories.map(item => (
+
+                          <option key={item.id} value={item.id}>
+
+                            {item.name}
+
+                          </option>
+
+                        ))}
 
                       </select>
 
-                      <input style={fieldStyle} placeholder="Venue name" value={eventForm.venue_name} onChange={e => setEventForm({ ...eventForm, venue_name: e.target.value })} />
+                      <input
 
-                      <input style={fieldStyle} placeholder="Street address" value={eventForm.address} onChange={e => setEventForm({ ...eventForm, address: e.target.value })} />
+                        style={fieldStyle}
 
-                      <input style={fieldStyle} placeholder="Town" value={eventForm.town} onChange={e => setEventForm({ ...eventForm, town: e.target.value })} required />
+                        placeholder="Venue name"
 
-                      <input style={fieldStyle} placeholder="County" value={eventForm.county} onChange={e => setEventForm({ ...eventForm, county: e.target.value })} />
+                        value={eventForm.venue_name}
 
-                      <input style={fieldStyle} placeholder="Postcode" value={eventForm.postcode} onChange={e => setEventForm({ ...eventForm, postcode: e.target.value })} />
+                        onChange={e => setEventForm({
+
+                          ...eventForm,
+
+                          venue_name: e.target.value
+
+                        })}
+
+                      />
+
+                      <input
+
+                        style={fieldStyle}
+
+                        placeholder="Street address"
+
+                        value={eventForm.address}
+
+                        onChange={e => setEventForm({
+
+                          ...eventForm,
+
+                          address: e.target.value
+
+                        })}
+
+                      />
+
+                      <input
+
+                        style={fieldStyle}
+
+                        placeholder="Town"
+
+                        value={eventForm.town}
+
+                        onChange={e => setEventForm({
+
+                          ...eventForm,
+
+                          town: e.target.value
+
+                        })}
+
+                        required
+
+                      />
+
+                      <input
+
+                        style={fieldStyle}
+
+                        placeholder="County"
+
+                        value={eventForm.county}
+
+                        onChange={e => setEventForm({
+
+                          ...eventForm,
+
+                          county: e.target.value
+
+                        })}
+
+                      />
+
+                      <input
+
+                        style={fieldStyle}
+
+                        placeholder="Postcode"
+
+                        value={eventForm.postcode}
+
+                        onChange={e => setEventForm({
+
+                          ...eventForm,
+
+                          postcode: e.target.value
+
+                        })}
+
+                      />
 
                       <label>Event start date and time</label>
 
-                      <input style={fieldStyle} type="datetime-local" value={eventForm.start_date} onChange={e => setEventForm({ ...eventForm, start_date: e.target.value })} required />
+                      <input
+
+                        style={fieldStyle}
+
+                        type="datetime-local"
+
+                        value={eventForm.start_date}
+
+                        onChange={e => setEventForm({
+
+                          ...eventForm,
+
+                          start_date: e.target.value
+
+                        })}
+
+                        required
+
+                      />
 
                       <label>Event end date and time (optional)</label>
 
-                      <input style={fieldStyle} type="datetime-local" value={eventForm.end_date} onChange={e => setEventForm({ ...eventForm, end_date: e.target.value })} />
+                      <input
 
-                      <input style={fieldStyle} type="number" min="0" step="0.01" placeholder="Ticket price (£)" value={eventForm.ticket_price} onChange={e => setEventForm({ ...eventForm, ticket_price: e.target.value })} />
+                        style={fieldStyle}
 
-                      <input style={fieldStyle} type="number" min="0" placeholder="Minimum age (optional)" value={eventForm.minimum_age} onChange={e => setEventForm({ ...eventForm, minimum_age: e.target.value })} />
+                        type="datetime-local"
 
-                      <input style={fieldStyle} type="number" min="0" placeholder="Maximum age (optional)" value={eventForm.maximum_age} onChange={e => setEventForm({ ...eventForm, maximum_age: e.target.value })} />
+                        value={eventForm.end_date}
 
-                      <input style={fieldStyle} type="url" placeholder="Event website or booking link (optional)" value={eventForm.website_url} onChange={e => setEventForm({ ...eventForm, website_url: e.target.value })} />
+                        onChange={e => setEventForm({
 
-                      <div style={{ border: '1px solid #cbd5e1', borderRadius: '12px', padding: '15px', marginBottom: '16px' }}>
+                          ...eventForm,
 
-                        <h3 style={{ marginTop: 0 }}>📸 Event photo</h3>
+                          end_date: e.target.value
 
-                        <p>Choose a picture for your event. JPG, PNG or WebP, maximum 5MB.</p>
+                        })}
+
+                      />
+
+                      <input
+
+                        style={fieldStyle}
+
+                        type="number"
+
+                        min="0"
+
+                        step="0.01"
+
+                        placeholder="Ticket price (£)"
+
+                        value={eventForm.ticket_price}
+
+                        onChange={e => setEventForm({
+
+                          ...eventForm,
+
+                          ticket_price: e.target.value
+
+                        })}
+
+                      />
+
+                      <input
+
+                        style={fieldStyle}
+
+                        type="number"
+
+                        min="0"
+
+                        placeholder="Minimum age (optional)"
+
+                        value={eventForm.minimum_age}
+
+                        onChange={e => setEventForm({
+
+                          ...eventForm,
+
+                          minimum_age: e.target.value
+
+                        })}
+
+                      />
+
+                      <input
+
+                        style={fieldStyle}
+
+                        type="number"
+
+                        min="0"
+
+                        placeholder="Maximum age (optional)"
+
+                        value={eventForm.maximum_age}
+
+                        onChange={e => setEventForm({
+
+                          ...eventForm,
+
+                          maximum_age: e.target.value
+
+                        })}
+
+                      />
+
+                      <input
+
+                        style={fieldStyle}
+
+                        type="url"
+
+                        placeholder="Event website or booking link (optional)"
+
+                        value={eventForm.website_url}
+
+                        onChange={e => setEventForm({
+
+                          ...eventForm,
+
+                          website_url: e.target.value
+
+                        })}
+
+                      />
+
+                      <div style={{
+
+                        border: '1px solid #cbd5e1',
+
+                        borderRadius: '12px',
+
+                        padding: '15px',
+
+                        marginBottom: '16px'
+
+                      }}>
+
+                        <h3 style={{ marginTop: 0 }}>
+
+                          📸 Event photo gallery
+
+                        </h3>
+
+                        <p>
+
+                          Upload up to {MAX_PHOTOS} photos per event.
+
+                          JPG, PNG or WebP. Maximum 5MB each.
+
+                        </p>
+
+                        {editingEventId && (
+
+                          <p>
+
+                            Existing photos: {getEventPhotos(editingEventId).length} / {MAX_PHOTOS}
+
+                          </p>
+
+                        )}
 
                         <input
 
@@ -1154,41 +2202,125 @@ export default function App() {
 
                           accept="image/jpeg,image/png,image/webp"
 
+                          multiple
+
                           onChange={handleImageChange}
 
                         />
 
-                        {imagePreview && (
+                        {imagePreviews.length > 0 && (
 
-                          <div style={{ marginTop: '12px' }}>
+                          <>
 
-                            <p>Photo preview:</p>
+                            <h4>New photo previews</h4>
 
-                            <img
+                            <div style={{
 
-                              src={imagePreview}
+                              display: 'grid',
 
-                              alt="Event photo preview"
+                              gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))',
 
-                              style={{ width: '100%', maxHeight: '240px', objectFit: 'cover', borderRadius: '10px' }}
+                              gap: '10px'
 
-                            />
+                            }}>
 
-                          </div>
+                              {imagePreviews.map((preview, index) => (
+
+                                <div key={preview}>
+
+                                  <img
+
+                                    src={preview}
+
+                                    alt={`New event photo ${index + 1}`}
+
+                                    style={{
+
+                                      width: '100%',
+
+                                      height: '100px',
+
+                                      objectFit: 'cover',
+
+                                      borderRadius: '8px'
+
+                                    }}
+
+                                  />
+
+                                  <button
+
+                                    type="button"
+
+                                    className="category"
+
+                                    onClick={() => removeNewPhoto(index)}
+
+                                  >
+
+                                    Remove
+
+                                  </button>
+
+                                </div>
+
+                              ))}
+
+                            </div>
+
+                          </>
+
+                        )}
+
+                        {editingEventId && getEventPhotos(editingEventId).length > 0 && (
+
+                          <p>
+
+                            Existing photos can be managed from your events list above.
+
+                          </p>
 
                         )}
 
                       </div>
 
-                      <button className="hero-button" type="submit" disabled={authLoading}>
+                      <button
 
-                        {authLoading ? 'Saving...' : editingEventId ? 'Save changes' : 'Submit event for approval'}
+                        className="hero-button"
+
+                        type="submit"
+
+                        disabled={authLoading}
+
+                      >
+
+                        {authLoading
+
+                          ? 'Saving...'
+
+                          : editingEventId
+
+                            ? 'Save changes'
+
+                            : 'Submit event for approval'}
 
                       </button>
 
                       {editingEventId && (
 
-                        <button className="category" type="button" onClick={cancelEditEvent} disabled={authLoading} style={{ marginTop: '10px', marginLeft: '8px' }}>
+                        <button
+
+                          className="category"
+
+                          type="button"
+
+                          onClick={cancelEditEvent}
+
+                          disabled={authLoading}
+
+                          style={{ marginTop: '10px', marginLeft: '8px' }}
+
+                        >
 
                           Cancel editing
 
@@ -1204,7 +2336,19 @@ export default function App() {
 
               )}
 
-              <button className="category" onClick={handleLogout} style={{ marginTop: '20px' }}>Log out</button>
+              <button
+
+                className="category"
+
+                onClick={handleLogout}
+
+                style={{ marginTop: '20px' }}
+
+              >
+
+                Log out
+
+              </button>
 
             </>
 
@@ -1212,7 +2356,17 @@ export default function App() {
 
           {authMessage && <p className="message">{authMessage}</p>}
 
-          <button className="category" onClick={() => setShowOrganiser(false)}>Close</button>
+          <button
+
+            className="category"
+
+            onClick={() => setShowOrganiser(false)}
+
+          >
+
+            Close
+
+          </button>
 
         </section>
 
@@ -1226,9 +2380,17 @@ export default function App() {
 
           <h1>Little adventures.<br />Big memories.</h1>
 
-          <p>Discover amazing family days out, activities and events near you.</p>
+          <p>
 
-          <a href="#discover" className="hero-button">Explore events →</a>
+            Discover amazing family days out, activities and events near you.
+
+          </p>
+
+          <a href="#discover" className="hero-button">
+
+            Explore events →
+
+          </a>
 
         </div>
 
@@ -1252,15 +2414,45 @@ export default function App() {
 
         </div>
 
-        <input className="search" type="search" placeholder="Search events, towns or places..." value={search} onChange={e => setSearch(e.target.value)} />
+        <input
+
+          className="search"
+
+          type="search"
+
+          placeholder="Search events, towns or places..."
+
+          value={search}
+
+          onChange={e => setSearch(e.target.value)}
+
+        />
 
         <div className="categories">
 
-          <button className={category === 'All' ? 'category active' : 'category'} onClick={() => setCategory('All')}>✨ All</button>
+          <button
+
+            className={category === 'All' ? 'category active' : 'category'}
+
+            onClick={() => setCategory('All')}
+
+          >
+
+            ✨ All
+
+          </button>
 
           {categories.map(item => (
 
-            <button key={item.id} className={category === item.id ? 'category active' : 'category'} onClick={() => setCategory(item.id)}>
+            <button
+
+              key={item.id}
+
+              className={category === String(item.id) ? 'category active' : 'category'}
+
+              onClick={() => setCategory(String(item.id))}
+
+            >
 
               {item.icon} {item.name}
 
@@ -1292,33 +2484,77 @@ export default function App() {
 
           {visibleEvents.map(event => {
 
-            const eventCategory = categories.find(item => item.id === event.category_id);
+            const eventCategory = categories.find(
 
-            const eventImage = eventImages.find(img => img.event_id === event.id);
+              item => item.id === event.category_id
+
+            );
+
+            const eventImage = getCoverPhoto(event.id);
 
             return (
 
-              <article className="event-card" key={event.id} onClick={() => setSelectedEvent(event)} style={{ cursor: 'pointer' }}>
+              <article
+
+                className="event-card"
+
+                key={event.id}
+
+                onClick={() => setSelectedEvent(event)}
+
+                style={{ cursor: 'pointer' }}
+
+              >
 
                 <div className="event-picture">
 
                   {eventImage ? (
 
-                    <img src={eventImage.image_url} alt={event.title} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '12px' }} />
+                    <img
+
+                      src={eventImage.image_url}
+
+                      alt={event.title}
+
+                      style={{
+
+                        width: '100%',
+
+                        height: '100%',
+
+                        objectFit: 'cover',
+
+                        borderRadius: '12px'
+
+                      }}
+
+                    />
 
                   ) : (
 
-                    <span className="event-picture-icon">{eventCategory?.icon || '🎉'}</span>
+                    <span className="event-picture-icon">
+
+                      {eventCategory?.icon || '🎉'}
+
+                    </span>
 
                   )}
 
-                  <button className="favourite" onClick={e => {
+                  <button
 
-                    e.stopPropagation();
+                    className="favourite"
 
-                    toggleFavourite(event.id);
+                    onClick={e => {
 
-                  }} aria-label="Save favourite">
+                      e.stopPropagation();
+
+                      toggleFavourite(event.id);
+
+                    }}
+
+                    aria-label="Save favourite"
+
+                  >
 
                     {favourites.includes(event.id) ? '❤️' : '🤍'}
 
@@ -1328,21 +2564,45 @@ export default function App() {
 
                 <div className="event-details">
 
-                  <span className="event-category">{eventCategory?.name || 'Family activity'}</span>
+                  <span className="event-category">
+
+                    {eventCategory?.name || 'Family activity'}
+
+                  </span>
 
                   <h3>{event.title}</h3>
 
-                  <p className="event-description">{event.description || 'A great day out for the family.'}</p>
+                  <p className="event-description">
 
-                  <p className="event-location">📍 {event.town}{event.county ? `, ${event.county}` : ''}</p>
+                    {event.description || 'A great day out for the family.'}
 
-                  <p className="event-date">📅 {formatDate(event.start_date)}</p>
+                  </p>
+
+                  <p className="event-location">
+
+                    📍 {event.town}
+
+                    {event.county ? `, ${event.county}` : ''}
+
+                  </p>
+
+                  <p className="event-date">
+
+                    📅 {formatDate(event.start_date)}
+
+                  </p>
 
                   <div className="event-footer">
 
                     <strong>{formatPrice(event.ticket_price)}</strong>
 
-                    <span>Ages {event.minimum_age ?? 'All'}–{event.maximum_age ?? 'All'}</span>
+                    <span>
+
+                      Ages {event.minimum_age ?? 'All'}–
+
+                      {event.maximum_age ?? 'All'}
+
+                    </span>
 
                   </div>
 
@@ -1364,17 +2624,33 @@ export default function App() {
 
         <h2>Get your event noticed.</h2>
 
-        <p>Reach families looking for their next great day out. Create an organiser account and submit your event for approval.</p>
+        <p>
 
-        <button className="hero-button" onClick={() => {
+          Reach families looking for their next great day out.
 
-          setAuthMode('signup');
+          Create an organiser account and submit your event for approval.
 
-          setAuthMessage('');
+        </p>
 
-          setShowOrganiser(true);
+        <button
 
-        }}>Register your business →</button>
+          className="hero-button"
+
+          onClick={() => {
+
+            setAuthMode('signup');
+
+            setAuthMessage('');
+
+            setShowOrganiser(true);
+
+          }}
+
+        >
+
+          Register your business →
+
+        </button>
 
       </section>
 
