@@ -151,7 +151,9 @@ export default function App() {
 
       : `£${Number(value).toFixed(2)}`;
 
-  }if (selectedEvent) {
+  }
+  
+  if (selectedEvent) {
   const eventCategory = categories.find(
     (item) => item.id === selectedEvent.category_id
   );
