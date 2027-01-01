@@ -48,22 +48,24 @@ export default function App() {
 
       }
 
-      const [eventResult, categoryResult] = await Promise.all([
+      
+const [eventResult, categoryResult, imageResult] = await Promise.all([
+  supabase
+    .from('events')
+    .select('*')
+    .eq('status', 'approved')
+    .order('start_date', { ascending: true }),
 
-        supabase
+  supabase
+    .from('categories')
+    .select('*')
+    .order('name'),
 
-          .from('events')
-
-          .select('*')
-
-          .eq('status', 'approved')
-
-          .order('start_date', { ascending: true }),
-
-        supabase.from('categories').select('*').order('name')
-
-      ]);
-
+  supabase
+    .from('event_images')
+    .select('*')
+    .order('display_order')
+]);
       if (eventResult.error) {
 
         setError(eventResult.error.message);
