@@ -111,7 +111,6 @@ const [dashboardLoading, setDashboardLoading] = useState(false);
   });
 
   useEffect(() => {
-    async function loadMyEvents() {
 
   if (!supabase || !organiser) return;
 
