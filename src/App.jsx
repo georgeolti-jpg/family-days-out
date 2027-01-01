@@ -37,9 +37,11 @@ export default function App() {
   const [user, setUser] = useState(null);
 
   const [organiser, setOrganiser] = useState(null);
-const [myEvents, setMyEvents] = useState([]);
 
-const [dashboardLoading, setDashboardLoading] = useState(false);
+  const [myEvents, setMyEvents] = useState([]);
+
+  const [dashboardLoading, setDashboardLoading] = useState(false);
+
   const [showOrganiser, setShowOrganiser] = useState(false);
 
   const [authMode, setAuthMode] = useState('signup');
@@ -58,25 +60,7 @@ const [dashboardLoading, setDashboardLoading] = useState(false);
 
   const [website, setWebsite] = useState('');
 
-  // Used to scroll automatically to the organiser registration form.
-
   const organiserRef = React.useRef(null);
-
-  useEffect(() => {
-
-    if (showOrganiser && organiserRef.current) {
-
-      organiserRef.current.scrollIntoView({
-
-        behavior: 'smooth',
-
-        block: 'start'
-
-      });
-
-    }
-
-  }, [showOrganiser]);
 
   const [eventForm, setEventForm] = useState({
 
@@ -111,52 +95,99 @@ const [dashboardLoading, setDashboardLoading] = useState(false);
   });
 
   useEffect(() => {
-async function loadMyEvents() {
-  if (!supabase || !organiser) return;
 
-  setDashboardLoading(true);
+    if (showOrganiser && organiserRef.current) {
 
-  const { data, error } = await supabase
-    .from('events')
-    .select('*')
-    .eq('organiser_id', organiser.id)
-    .order('created_at', { ascending: false });
+      organiserRef.current.scrollIntoView({
 
-  if (error) {
-    setAuthMessage(error.message);
-  } else {
-    setMyEvents(data || []);
+        behavior: 'smooth',
+
+        block: 'start'
+
+      });
+
+    }
+
+  }, [showOrganiser]);
+
+  // Load events belonging to the signed-in organiser.
+
+  async function loadMyEvents() {
+
+    if (!supabase || !organiser) return;
+
+    setDashboardLoading(true);
+
+    const { data, error } = await supabase
+
+      .from('events')
+
+      .select('*')
+
+      .eq('organiser_id', organiser.id)
+
+      .order('created_at', { ascending: false });
+
+    if (error) {
+
+      setAuthMessage(error.message);
+
+    } else {
+
+      setMyEvents(data || []);
+
+    }
+
+    setDashboardLoading(false);
+
   }
 
-  setDashboardLoading(false);
-}
-  if (!supabase || !organiser) return;
+  // Delete an organiser's own pending or draft event.
 
-  setDashboardLoading(true);
+  async function deleteEvent(eventId) {
 
-  const { data, error } = await supabase
+    if (!supabase) return;
 
-    .from('events')
+    const confirmed = window.confirm(
 
-    .select('*')
+      'Are you sure you want to delete this event?'
 
-    .eq('organiser_id', organiser.id)
+    );
 
-    .order('created_at', { ascending: false });
+    if (!confirmed) return;
 
-  if (error) {
+    setDashboardLoading(true);
 
-    setAuthMessage(error.message);
+    setAuthMessage('');
 
-  } else {
+    const { error } = await supabase
 
-    setMyEvents(data || []);
+      .from('events')
+
+      .delete()
+
+      .eq('id', eventId);
+
+    if (error) {
+
+      setAuthMessage(error.message);
+
+    } else {
+
+      setAuthMessage('Event deleted successfully.');
+
+      await loadMyEvents();
+
+    }
+
+    setDashboardLoading(false);
 
   }
 
-  setDashboardLoading(false);
+  // Load approved public events, categories and pictures.
 
-}
+  useEffect(() => {
+
     async function loadEvents() {
 
       if (!supabase) {
@@ -239,6 +270,8 @@ async function loadMyEvents() {
 
   }, []);
 
+  // Check the signed-in user and load their business profile.
+
   useEffect(() => {
 
     if (!supabase) return;
@@ -273,7 +306,11 @@ async function loadMyEvents() {
 
       setUser(currentUser);
 
-      if (currentUser) loadOrganiser(currentUser.id);
+      if (currentUser) {
+
+        loadOrganiser(currentUser.id);
+
+      }
 
     });
 
@@ -293,6 +330,8 @@ async function loadMyEvents() {
 
           setOrganiser(null);
 
+          setMyEvents([]);
+
         }
 
       }
@@ -302,6 +341,22 @@ async function loadMyEvents() {
     return () => listener.subscription.unsubscribe();
 
   }, []);
+
+  // Automatically load the organiser's events when their profile is ready.
+
+  useEffect(() => {
+
+    if (organiser) {
+
+      loadMyEvents();
+
+    } else {
+
+      setMyEvents([]);
+
+    }
+
+  }, [organiser]);
 
   const visibleEvents = useMemo(() => {
 
@@ -543,6 +598,8 @@ async function loadMyEvents() {
 
     setOrganiser(null);
 
+    setMyEvents([]);
+
     setAuthMessage('You have been logged out.');
 
   }
@@ -652,6 +709,8 @@ async function loadMyEvents() {
         website_url: ''
 
       });
+
+      await loadMyEvents();
 
     }
 
@@ -790,6 +849,28 @@ async function loadMyEvents() {
               {selectedEvent.maximum_age ?? 'All'}
 
             </p>
+
+            {selectedEvent.website_url && (
+
+              <p>
+
+                <a
+
+                  href={selectedEvent.website_url}
+
+                  target="_blank"
+
+                  rel="noreferrer"
+
+                >
+
+                  Visit event website / booking
+
+                </a>
+
+              </p>
+
+            )}
 
           </div>
 
@@ -1086,6 +1167,104 @@ async function loadMyEvents() {
                   <h3>{organiser.business_name}</h3>
 
                   <p>{organiser.contact_email}</p>
+
+                  <h3>Your events</h3>
+
+                  <button
+
+                    className="category"
+
+                    onClick={loadMyEvents}
+
+                    disabled={dashboardLoading}
+
+                  >
+
+                    {dashboardLoading ? 'Loading...' : 'Refresh events'}
+
+                  </button>
+
+                  {dashboardLoading && (
+
+                    <p className="message">Loading your events...</p>
+
+                  )}
+
+                  {!dashboardLoading && myEvents.length === 0 && (
+
+                    <p>You haven't submitted any events yet.</p>
+
+                  )}
+
+                  {myEvents.map((event) => (
+
+                    <div
+
+                      key={event.id}
+
+                      style={{
+
+                        border: '1px solid #ddd',
+
+                        borderRadius: '10px',
+
+                        padding: '14px',
+
+                        marginTop: '12px',
+
+                        marginBottom: '12px'
+
+                      }}
+
+                    >
+
+                      <h4>{event.title}</h4>
+
+                      <p>📍 {event.town}</p>
+
+                      <p>📅 {formatDate(event.start_date)}</p>
+
+                      <p>
+
+                        Status: <strong>{event.status}</strong>
+
+                      </p>
+
+                      {event.status === 'approved' && (
+
+                        <span style={{ color: 'green' }}>
+
+                          Your event is live on the website.
+
+                        </span>
+
+                      )}
+
+                      {(event.status === 'pending' ||
+
+                        event.status === 'draft') && (
+
+                        <button
+
+                          className="category"
+
+                          onClick={() => deleteEvent(event.id)}
+
+                          disabled={dashboardLoading}
+
+                          style={{ marginTop: '10px' }}
+
+                        >
+
+                          Delete event
+
+                        </button>
+
+                      )}
+
+                    </div>
+
+                  ))}
 
                   <h3>Submit a new event</h3>
 
