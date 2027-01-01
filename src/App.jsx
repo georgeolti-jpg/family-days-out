@@ -46,7 +46,9 @@ export default function App() {
 
   const [categories, setCategories] = useState([]);
 
- const [foundingOrganisers, setFoundingOrganisers] = useState([]); const [selected, setSelected] = useState(null);
+  const [foundingOrganisers, setFoundingOrganisers] = useState([]);
+
+  const [selected, setSelected] = useState(null);
 
   const [search, setSearch] = useState('');
 
@@ -73,6 +75,8 @@ export default function App() {
   const [paymentDetails, setPaymentDetails] = useState({});
 
   const [showOrganiser, setShowOrganiser] = useState(false);
+
+  const [showFounders, setShowFounders] = useState(false);
 
   const [authMode, setAuthMode] = useState('signup');
 
@@ -163,48 +167,6 @@ export default function App() {
   }
 
   async function loadPublic() {
-  if (!supabase) {
-    setError('Supabase connection details are not configured.');
-    setLoading(false);
-    return;
-  }
-
-  const [e, c, i, f] = await Promise.all([
-    supabase.from('events')
-      .select('*')
-      .eq('status', 'approved')
-      .order('start_date'),
-
-    supabase.from('categories')
-      .select('*')
-      .order('name'),
-
-    supabase.from('event_images')
-      .select('*')
-      .order('display_order'),
-
-    supabase.from('public_founding_organisers')
-      .select('id,business_name,founding_organiser_number')
-      .order('founding_organiser_number')
-      .limit(100)
-  ]);
-
-  if (e.error) setError(e.error.message);
-  else setEvents(e.data || []);
-
-  if (c.error) setError(c.error.message);
-  else setCategories(c.data || []);
-
-  if (!i.error) setImages(i.data || []);
-
-  if (f.error) {
-    console.error('Founding organisers:', f.error.message);
-  } else {
-    setFoundingOrganisers(f.data || []);
-  }
-
-  setLoading(false);
-}
 
     if (!supabase) {
 
@@ -216,13 +178,35 @@ export default function App() {
 
     }
 
-    const [e, c, i] = await Promise.all([
+    const [e, c, i, f] = await Promise.all([
 
-      supabase.from('events').select('*').eq('status', 'approved').order('start_date'),
+      supabase.from('events')
 
-      supabase.from('categories').select('*').order('name'),
+        .select('*')
 
-      supabase.from('event_images').select('*').order('display_order')
+        .eq('status', 'approved')
+
+        .order('start_date'),
+
+      supabase.from('categories')
+
+        .select('*')
+
+        .order('name'),
+
+      supabase.from('event_images')
+
+        .select('*')
+
+        .order('display_order'),
+
+      supabase.from('public_founding_organisers')
+
+        .select('id,business_name,founding_organiser_number')
+
+        .order('founding_organiser_number')
+
+        .limit(100)
 
     ]);
 
@@ -235,6 +219,16 @@ export default function App() {
     else setCategories(c.data || []);
 
     if (!i.error) setImages(i.data || []);
+
+    if (f.error) {
+
+      console.error('Founding organisers:', f.error.message);
+
+    } else {
+
+      setFoundingOrganisers(f.data || []);
+
+    }
 
     setLoading(false);
 
@@ -449,8 +443,6 @@ export default function App() {
     }
 
   }, [organiser, isAdmin]);
-  
-  const [showFounders, setShowFounders] = useState(false);
 
   const visible = useMemo(() => events.filter(e => {
 
@@ -755,7 +747,8 @@ export default function App() {
     setBusy(false);
 
   }
-    async function authSubmit(e) {
+
+  async function authSubmit(e) {
 
     e.preventDefault();
 
@@ -1385,23 +1378,57 @@ export default function App() {
 
         </a>
 
-        <button
+        <div style={{
 
-          className="category"
+          display: 'flex',
 
-          onClick={() => {
+          alignItems: 'center',
 
-            setShowOrganiser(!showOrganiser);
+          gap: 8
 
-            setMessage('');
+        }}>
 
-          }}
+          <button
 
-        >
+            className="category"
 
-          {user ? 'Organiser area' : 'Organiser login'}
+            onClick={() => {
 
-        </button>
+              setShowFounders(!showFounders);
+
+              setShowOrganiser(false);
+
+              setMessage('');
+
+            }}
+
+          >
+
+            🏆 Founders
+
+          </button>
+
+          <button
+
+            className="category"
+
+            onClick={() => {
+
+              setShowOrganiser(!showOrganiser);
+
+              setShowFounders(false);
+
+              setMessage('');
+
+            }}
+
+          >
+
+            {user ? 'Organiser area' : 'Organiser login'}
+
+          </button>
+
+        </div>
 
       </header>
 
@@ -1868,7 +1895,8 @@ export default function App() {
                 </section>
 
               )}
-                         {!organiser ? (
+
+              {!organiser ? (
 
                 <>
 
@@ -2503,58 +2531,103 @@ export default function App() {
         </section>
 
       )}
-{showFounders && (
-  <section style={panel}>
-    <button
-      style={btn}
-      onClick={() => setShowFounders(false)}
-    >
-      ← Back to home
-    </button>
 
-    <div style={{ textAlign: 'center', padding: 20 }}>
-      <h1>🏆 Founding Organisers</h1>
-      <h3>Celebrating our first 100 supporters</h3>
-      <p>
-        The businesses helping Family Days Out grow from the very beginning.
-      </p>
-    </div>
+      {showFounders && (
 
-    <div style={{
-      display: 'grid',
-      gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))',
-      gap: 12
-    }}>
-      {foundingOrganisers.map(org => (
-        <div
-          key={org.id}
-          style={{
-            background: '#eff6ff',
-            borderRadius: 12,
-            padding: 18,
-            textAlign: 'center',
-            border: '1px solid #bfdbfe'
-          }}
-        >
-          <div style={{ fontSize: 28 }}>🏆</div>
-          <strong>#{org.founding_organiser_number}</strong>
-          <p>{org.business_name}</p>
-          <small>Founding Organiser</small>
-        </div>
-      ))}
-    </div>
+        <section style={panel}>
 
-    {foundingOrganisers.length === 0 && (
-      <p style={{ textAlign: 'center' }}>
-        Our founding organisers will appear here soon.
-      </p>
-    )}
+          <button
 
-    <p style={{ textAlign: 'center', marginTop: 20 }}>
-      {foundingOrganisers.length} of 100 founding places claimed.
-    </p>
-  </section>
-)}
+            style={btn}
+
+            onClick={() => setShowFounders(false)}
+
+          >
+
+            ← Back to home
+
+          </button>
+
+          <div style={{ textAlign: 'center', padding: 20 }}>
+
+            <h1>🏆 Founding Organisers</h1>
+
+            <h3>Celebrating our first 100 supporters</h3>
+
+            <p>
+
+              The businesses helping Family Days Out grow from the very beginning.
+
+            </p>
+
+          </div>
+
+          <div style={{
+
+            display: 'grid',
+
+            gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))',
+
+            gap: 12
+
+          }}>
+
+            {foundingOrganisers.map(org => (
+
+              <div
+
+                key={org.id}
+
+                style={{
+
+                  background: '#eff6ff',
+
+                  borderRadius: 12,
+
+                  padding: 18,
+
+                  textAlign: 'center',
+
+                  border: '1px solid #bfdbfe'
+
+                }}
+
+              >
+
+                <div style={{ fontSize: 28 }}>🏆</div>
+
+                <strong>#{org.founding_organiser_number}</strong>
+
+                <p>{org.business_name}</p>
+
+                <small>Founding Organiser</small>
+
+              </div>
+
+            ))}
+
+          </div>
+
+          {foundingOrganisers.length === 0 && (
+
+            <p style={{ textAlign: 'center' }}>
+
+              Our founding organisers will appear here soon.
+
+            </p>
+
+          )}
+
+          <p style={{ textAlign: 'center', marginTop: 20 }}>
+
+            {foundingOrganisers.length} of 100 founding places claimed.
+
+          </p>
+
+        </section>
+
+      )}
+
       <section className="hero">
 
         <div className="hero-content">
@@ -2827,6 +2900,8 @@ export default function App() {
 
             setMessage('');
 
+            setShowFounders(false);
+
             setShowOrganiser(true);
 
           }}
@@ -2853,4 +2928,4 @@ export default function App() {
 
   );
 
-}   
+}
