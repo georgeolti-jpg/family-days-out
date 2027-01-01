@@ -407,6 +407,8 @@ export default function App() {
     }
 
   }, [organiser, isAdmin]);
+  
+  const [showFounders, setShowFounders] = useState(false);
 
   const visible = useMemo(() => events.filter(e => {
 
