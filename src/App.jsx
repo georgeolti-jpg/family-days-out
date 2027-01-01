@@ -37,7 +37,9 @@ export default function App() {
   const [user, setUser] = useState(null);
 
   const [organiser, setOrganiser] = useState(null);
+const [myEvents, setMyEvents] = useState([]);
 
+const [dashboardLoading, setDashboardLoading] = useState(false);
   const [showOrganiser, setShowOrganiser] = useState(false);
 
   const [authMode, setAuthMode] = useState('signup');
