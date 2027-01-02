@@ -2,6 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 
+import EventMap from './EventMap.jsx';
+
 import { createClient } from '@supabase/supabase-js';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
