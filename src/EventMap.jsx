@@ -10,6 +10,8 @@ export default function EventMap({
 
   events = [],
 
+  places = [],
+
   userLocation = null,
 
   onSelectEvent
@@ -32,7 +34,7 @@ export default function EventMap({
 
       scrollWheelZoom: false
 
-    }).setView([54.5, -3], 5);
+    }).setView([51.3, 0.5], 9);
 
     L.tileLayer(
 
@@ -40,9 +42,7 @@ export default function EventMap({
 
       {
 
-        attribution:
-
-          '&copy; OpenStreetMap contributors',
+        attribution: '&copy; OpenStreetMap contributors',
 
         maxZoom: 19
 
@@ -54,11 +54,7 @@ export default function EventMap({
 
     markersRef.current = L.layerGroup().addTo(map);
 
-    const timer = setTimeout(() => {
-
-      map.invalidateSize();
-
-    }, 300);
+    const timer = setTimeout(() => map.invalidateSize(), 300);
 
     return () => {
 
@@ -84,17 +80,25 @@ export default function EventMap({
 
     markers.clearLayers();
 
-    const validEvents = events.filter(event => {
+    const items = [
 
-      const lat = Number(event.latitude);
+      ...events.map(item => ({ ...item, listingType: 'event' })),
 
-      const lng = Number(event.longitude);
+      ...places.map(item => ({ ...item, listingType: 'place' }))
+
+    ];
+
+    const validItems = items.filter(item => {
+
+      const lat = Number(item.latitude);
+
+      const lng = Number(item.longitude);
 
       return (
 
-        event.latitude != null &&
+        item.latitude != null &&
 
-        event.longitude != null &&
+        item.longitude != null &&
 
         Number.isFinite(lat) &&
 
@@ -108,13 +112,15 @@ export default function EventMap({
 
     });
 
-    validEvents.forEach(event => {
+    validItems.forEach(item => {
+
+      const isPlace = item.listingType === 'place';
 
       const marker = L.marker([
 
-        Number(event.latitude),
+        Number(item.latitude),
 
-        Number(event.longitude)
+        Number(item.longitude)
 
       ]);
 
@@ -122,13 +128,37 @@ export default function EventMap({
 
       const title = document.createElement('strong');
 
-      title.textContent = event.title || 'Family event';
+      title.textContent = item.title || item.name || 'Family day out';
 
       popup.appendChild(title);
 
+      const type = document.createElement('p');
+
+      type.textContent = isPlace
+
+        ? `📍 Permanent place · ${item.category || 'Attraction'}`
+
+        : '🎉 Event';
+
+      type.style.margin = '5px 0';
+
+      popup.appendChild(type);
+
+      const location = document.createElement('p');
+
+      location.textContent = [item.town, item.county]
+
+        .filter(Boolean)
+
+        .join(', ');
+
+      location.style.margin = '5px 0';
+
+      popup.appendChild(location);
+
       const button = document.createElement('button');
 
-      button.textContent = 'View event';
+      button.textContent = isPlace ? 'View place' : 'View event';
 
       button.type = 'button';
 
@@ -146,9 +176,11 @@ export default function EventMap({
 
       button.style.borderRadius = '6px';
 
+      button.style.cursor = 'pointer';
+
       button.addEventListener('click', () => {
 
-        onSelectEvent?.(event);
+        onSelectEvent?.(item);
 
       });
 
@@ -196,6 +228,40 @@ export default function EventMap({
 
       ).bindPopup('Your location').addTo(markers);
 
+    }
+
+    if (hasUserLocation && validItems.length > 0) {
+
+      const points = [
+
+        ...validItems.map(item => [
+
+          Number(item.latitude),
+
+          Number(item.longitude)
+
+        ]),
+
+        [
+
+          Number(userLocation.latitude),
+
+          Number(userLocation.longitude)
+
+        ]
+
+      ];
+
+      map.fitBounds(L.latLngBounds(points), {
+
+        padding: [35, 35],
+
+        maxZoom: 12
+
+      });
+
+    } else if (hasUserLocation) {
+
       map.setView([
 
         Number(userLocation.latitude),
@@ -204,17 +270,17 @@ export default function EventMap({
 
       ], 11);
 
-    } else if (validEvents.length > 1) {
+    } else if (validItems.length > 1) {
 
       map.fitBounds(
 
         L.latLngBounds(
 
-          validEvents.map(event => [
+          validItems.map(item => [
 
-            Number(event.latitude),
+            Number(item.latitude),
 
-            Number(event.longitude)
+            Number(item.longitude)
 
           ])
 
@@ -224,31 +290,27 @@ export default function EventMap({
 
       );
 
-    } else if (validEvents.length === 1) {
+    } else if (validItems.length === 1) {
 
       map.setView([
 
-        Number(validEvents[0].latitude),
+        Number(validItems[0].latitude),
 
-        Number(validEvents[0].longitude)
+        Number(validItems[0].longitude)
 
       ], 11);
 
     } else {
 
-      map.setView([54.5, -3], 5);
+      map.setView([51.3, 0.5], 9);
 
     }
 
-    const timer = setTimeout(() => {
-
-      map.invalidateSize();
-
-    }, 300);
+    const timer = setTimeout(() => map.invalidateSize(), 300);
 
     return () => clearTimeout(timer);
 
-  }, [events, userLocation, onSelectEvent]);
+  }, [events, places, userLocation, onSelectEvent]);
 
   return (
 
