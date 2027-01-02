@@ -1,3 +1,5 @@
+
+
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { createClient } from '@supabase/supabase-js';
@@ -45,6 +47,80 @@ const localDate = value => {
     .toISOString().slice(0, 16);
 
 };
+
+function distanceMiles(a, b) {
+
+  const toRad = value => value * Math.PI / 180;
+
+  const earthRadius = 3958.8;
+
+  const dLat = toRad(b.latitude - a.latitude);
+
+  const dLon = toRad(b.longitude - a.longitude);
+
+  const lat1 = toRad(a.latitude);
+
+  const lat2 = toRad(b.latitude);
+
+  const x =
+
+    Math.sin(dLat / 2) ** 2 +
+
+    Math.cos(lat1) * Math.cos(lat2) *
+
+    Math.sin(dLon / 2) ** 2;
+
+  return 2 * earthRadius * Math.asin(Math.sqrt(x));
+
+}
+
+async function coordinatesForPostcode(postcode) {
+
+  if (!postcode?.trim()) return null;
+
+  try {
+
+    const response = await fetch(
+
+      `https://api.postcodes.io/postcodes/${encodeURIComponent(postcode.trim())}`
+
+    );
+
+    const data = await response.json();
+
+    if (
+
+      response.ok &&
+
+      data.status === 200 &&
+
+      data.result &&
+
+      Number.isFinite(Number(data.result.latitude)) &&
+
+      Number.isFinite(Number(data.result.longitude))
+
+    ) {
+
+      return {
+
+        latitude: Number(data.result.latitude),
+
+        longitude: Number(data.result.longitude)
+
+      };
+
+    }
+
+  } catch (error) {
+
+    console.warn('Postcode lookup failed:', error);
+
+  }
+
+  return null;
+
+}
 
 function startOfDay(date) {
 
@@ -101,6 +177,12 @@ export default function App() {
   const [search, setSearch] = useState('');
 
   const [locationSearch, setLocationSearch] = useState('');
+
+  const [userLocation, setUserLocation] = useState(null);
+
+  const [locationStatus, setLocationStatus] = useState('');
+
+  const [distanceFilter, setDistanceFilter] = useState('Any');
 
   const [category, setCategory] = useState('All');
 
@@ -249,6 +331,72 @@ export default function App() {
     }
 
   }, [showOrganiser]);
+
+  function useMyLocation() {
+
+    if (!navigator.geolocation) {
+
+      setLocationStatus(
+
+        'Location is not supported. Please search by town or postcode.'
+
+      );
+
+      return;
+
+    }
+
+    setLocationStatus('Finding your location...');
+
+    navigator.geolocation.getCurrentPosition(
+
+      position => {
+
+        setUserLocation({
+
+          latitude: position.coords.latitude,
+
+          longitude: position.coords.longitude
+
+        });
+
+        setLocationStatus(
+
+          'Location found! Showing nearby events first.'
+
+        );
+
+      },
+
+      error => {
+
+        setUserLocation(null);
+
+        setLocationStatus(
+
+          error.code === 1
+
+            ? 'Location permission was denied. You can still search by town or postcode.'
+
+            : 'We could not find your location. Please try again.'
+
+        );
+
+      },
+
+      {
+
+        enableHighAccuracy: false,
+
+        timeout: 12000,
+
+        maximumAge: 300000
+
+      }
+
+    );
+
+  }
 
   async function refreshImages() {
 
@@ -654,8 +802,6 @@ export default function App() {
 
   }, [organiser, isAdmin]);
 
-  // NEW DISCOVERY FILTERS
-
   const visible = useMemo(() => {
 
     const now = new Date();
@@ -680,7 +826,7 @@ export default function App() {
 
     sunday.setHours(23, 59, 59, 999);
 
-    return events.filter(e => {
+    const filtered = events.filter(e => {
 
       const text = [
 
@@ -782,6 +928,32 @@ export default function App() {
 
       if (priceFilter === 'Under20') priceMatch = price >= 0 && price < 20;
 
+      const hasCoordinates =
+
+        e.latitude != null &&
+
+        e.longitude != null &&
+
+        Number.isFinite(Number(e.latitude)) &&
+
+        Number.isFinite(Number(e.longitude));
+
+      let distanceMatch = true;
+
+      if (userLocation && distanceFilter !== 'Any') {
+
+        distanceMatch = hasCoordinates &&
+
+          distanceMiles(userLocation, {
+
+            latitude: Number(e.latitude),
+
+            longitude: Number(e.longitude)
+
+          }) <= Number(distanceFilter);
+
+      }
+
       return searchMatch &&
 
         locationMatch &&
@@ -792,7 +964,35 @@ export default function App() {
 
         ageMatch &&
 
-        priceMatch;
+        priceMatch &&
+
+        distanceMatch;
+
+    });
+
+    if (!userLocation) return filtered;
+
+    return filtered.sort((a, b) => {
+
+      const getDistance = event => {
+
+        if (event.latitude == null || event.longitude == null) {
+
+          return Infinity;
+
+        }
+
+        return distanceMiles(userLocation, {
+
+          latitude: Number(event.latitude),
+
+          longitude: Number(event.longitude)
+
+        });
+
+      };
+
+      return getDistance(a) - getDistance(b);
 
     });
 
@@ -810,7 +1010,11 @@ export default function App() {
 
     ageFilter,
 
-    priceFilter
+    priceFilter,
+
+    userLocation,
+
+    distanceFilter
 
   ]);
 
@@ -847,6 +1051,8 @@ export default function App() {
     setAgeFilter('All');
 
     setPriceFilter('All');
+
+    setDistanceFilter('Any');
 
   }
 
@@ -1340,45 +1546,59 @@ export default function App() {
 
     setMessage('');
 
-    const payload = {
-
-      organiser_id: organiser.id,
-
-      category_id: form.category_id,
-
-      title: form.title,
-
-      description: form.description,
-
-      venue_name: form.venue_name || null,
-
-      address: form.address || null,
-
-      town: form.town,
-
-      county: form.county || null,
-
-      postcode: form.postcode || null,
-
-      start_date: new Date(form.start_date).toISOString(),
-
-      end_date: form.end_date
-
-        ? new Date(form.end_date).toISOString()
-
-        : null,
-
-      ticket_price: Number(form.ticket_price || 0),
-
-      minimum_age: form.minimum_age ? Number(form.minimum_age) : null,
-
-      maximum_age: form.maximum_age ? Number(form.maximum_age) : null,
-
-      website_url: form.website_url || null
-
-    };
-
     try {
+
+      const coords = await coordinatesForPostcode(form.postcode);
+
+      const existingEvent = editingId
+
+        ? events.find(x => x.id === editingId) ||
+
+          myEvents.find(x => x.id === editingId)
+
+        : null;
+
+      const payload = {
+
+        organiser_id: organiser.id,
+
+        category_id: form.category_id,
+
+        title: form.title,
+
+        description: form.description,
+
+        venue_name: form.venue_name || null,
+
+        address: form.address || null,
+
+        town: form.town,
+
+        county: form.county || null,
+
+        postcode: form.postcode || null,
+
+        latitude: coords?.latitude ?? existingEvent?.latitude ?? null,
+
+        longitude: coords?.longitude ?? existingEvent?.longitude ?? null,
+
+        start_date: new Date(form.start_date).toISOString(),
+
+        end_date: form.end_date
+
+          ? new Date(form.end_date).toISOString()
+
+          : null,
+
+        ticket_price: Number(form.ticket_price || 0),
+
+        minimum_age: form.minimum_age ? Number(form.minimum_age) : null,
+
+        maximum_age: form.maximum_age ? Number(form.maximum_age) : null,
+
+        website_url: form.website_url || null
+
+      };
 
       let saved;
 
@@ -1638,6 +1858,10 @@ export default function App() {
 
     const cover = coverFor(selected.id);
 
+    const selectedHasCoordinates =
+
+      selected.latitude != null && selected.longitude != null;
+
     return (
 
       <main className="app">
@@ -1743,6 +1967,22 @@ export default function App() {
               {selected.county ? `, ${selected.county}` : ''}
 
             </p>
+
+            {userLocation && selectedHasCoordinates && (
+
+              <p style={{ color: '#315e46', fontWeight: 'bold' }}>
+
+                📍 {distanceMiles(userLocation, {
+
+                  latitude: Number(selected.latitude),
+
+                  longitude: Number(selected.longitude)
+
+                }).toFixed(1)} miles away
+
+              </p>
+
+            )}
 
             <p>📅 {dateText(selected.start_date)}</p>
 
@@ -2770,6 +3010,20 @@ export default function App() {
 
                       {input('postcode', 'Postcode')}
 
+                      <p style={{
+
+                        color: '#315e46',
+
+                        fontSize: 13,
+
+                        marginTop: -5
+
+                      }}>
+
+                        📍 We'll use the postcode to locate your event for nearby searches.
+
+                      </p>
+
                       <label>Event start date and time</label>
 
                       {input('start_date', '', 'datetime-local', true)}
@@ -3266,6 +3520,148 @@ export default function App() {
 
           <div style={{
 
+            display: 'flex',
+
+            flexWrap: 'wrap',
+
+            gap: 8,
+
+            marginTop: 12
+
+          }}>
+
+            <button
+
+              type="button"
+
+              style={{
+
+                ...btn,
+
+                background: '#315e46',
+
+                color: '#fff',
+
+                borderColor: '#315e46'
+
+              }}
+
+              onClick={useMyLocation}
+
+            >
+
+              📍 Use my location
+
+            </button>
+
+            {userLocation && (
+
+              <button
+
+                type="button"
+
+                style={btn}
+
+                onClick={() => {
+
+                  setUserLocation(null);
+
+                  setDistanceFilter('Any');
+
+                  setLocationStatus('Location search cleared.');
+
+                }}
+
+              >
+
+                Clear my location
+
+              </button>
+
+            )}
+
+          </div>
+
+          {locationStatus && (
+
+            <p style={{
+
+              color: '#315e46',
+
+              fontSize: 14
+
+            }}>
+
+              {locationStatus}
+
+            </p>
+
+          )}
+
+          <div style={{ marginTop: 12 }}>
+
+            <label style={{
+
+              display: 'block',
+
+              fontWeight: 'bold',
+
+              marginBottom: 7,
+
+              color: '#405749'
+
+            }}>
+
+              📏 How far away?
+
+            </label>
+
+            <select
+
+              style={filterStyle}
+
+              value={distanceFilter}
+
+              disabled={!userLocation}
+
+              onChange={e => setDistanceFilter(e.target.value)}
+
+            >
+
+              <option value="Any">Any distance</option>
+
+              <option value="5">Within 5 miles</option>
+
+              <option value="10">Within 10 miles</option>
+
+              <option value="25">Within 25 miles</option>
+
+              <option value="50">Within 50 miles</option>
+
+            </select>
+
+            {userLocation && (
+
+              <small style={{
+
+                display: 'block',
+
+                marginTop: 6,
+
+                color: '#315e46'
+
+              }}>
+
+                Events with coordinates are sorted nearest first.
+
+              </small>
+
+            )}
+
+          </div>
+
+          <div style={{
+
             display: 'grid',
 
             gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))',
@@ -3516,6 +3912,22 @@ export default function App() {
 
             const photo = coverFor(ev.id);
 
+            const hasCoordinates =
+
+              ev.latitude != null && ev.longitude != null;
+
+            const eventDistance = userLocation && hasCoordinates
+
+              ? distanceMiles(userLocation, {
+
+                  latitude: Number(ev.latitude),
+
+                  longitude: Number(ev.longitude)
+
+                })
+
+              : null;
+
             return (
 
               <article
@@ -3615,6 +4027,24 @@ export default function App() {
                     📍 {ev.town}{ev.county ? `, ${ev.county}` : ''}
 
                   </p>
+
+                  {eventDistance !== null && (
+
+                    <p style={{
+
+                      fontSize: 13,
+
+                      color: '#315e46',
+
+                      fontWeight: 'bold'
+
+                    }}>
+
+                      📍 {eventDistance.toFixed(1)} miles away
+
+                    </p>
+
+                  )}
 
                   <p className="event-date">
 
