@@ -1,5 +1,3 @@
-
-
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { createClient } from '@supabase/supabase-js';
@@ -22,13 +20,19 @@ const emptyForm = {
 
 const MAX_PHOTOS = 8;
 
-const money = value => Number(value) === 0 ? 'Free' : `£${Number(value).toFixed(2)}`;
+const money = value =>
 
-const dateText = value => value ? new Date(value).toLocaleDateString('en-GB', {
+  Number(value) === 0 ? 'Free' : `£${Number(value).toFixed(2)}`;
 
-  day: 'numeric', month: 'short', year: 'numeric'
+const dateText = value => value
 
-}) : 'Date to be confirmed';
+  ? new Date(value).toLocaleDateString('en-GB', {
+
+      day: 'numeric', month: 'short', year: 'numeric'
+
+    })
+
+  : 'Date to be confirmed';
 
 const localDate = value => {
 
@@ -36,9 +40,51 @@ const localDate = value => {
 
   const d = new Date(value);
 
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+
+    .toISOString().slice(0, 16);
 
 };
+
+function startOfDay(date) {
+
+  const d = new Date(date);
+
+  d.setHours(0, 0, 0, 0);
+
+  return d;
+
+}
+
+function ageMatches(event, group) {
+
+  if (group === 'All') return true;
+
+  const min = event.minimum_age == null ? 0 : Number(event.minimum_age);
+
+  const max = event.maximum_age == null ? 99 : Number(event.maximum_age);
+
+  const ranges = {
+
+    Baby: [0, 1],
+
+    Toddler: [1, 3],
+
+    Preschool: [3, 5],
+
+    Children: [5, 12],
+
+    Teens: [13, 17]
+
+  };
+
+  const range = ranges[group];
+
+  if (!range) return true;
+
+  return min <= range[1] && max >= range[0];
+
+}
 
 export default function App() {
 
@@ -54,7 +100,15 @@ export default function App() {
 
   const [search, setSearch] = useState('');
 
+  const [locationSearch, setLocationSearch] = useState('');
+
   const [category, setCategory] = useState('All');
+
+  const [dateFilter, setDateFilter] = useState('All');
+
+  const [ageFilter, setAgeFilter] = useState('All');
+
+  const [priceFilter, setPriceFilter] = useState('All');
 
   const [favourites, setFavourites] = useState([]);
 
@@ -112,9 +166,19 @@ export default function App() {
 
   const field = {
 
-    display: 'block', width: '100%', padding: 12, marginBottom: 12,
+    display: 'block',
 
-    border: '1px solid #ccc', borderRadius: 8, boxSizing: 'border-box',
+    width: '100%',
+
+    padding: 12,
+
+    marginBottom: 12,
+
+    border: '1px solid #ccc',
+
+    borderRadius: 8,
+
+    boxSizing: 'border-box',
 
     fontSize: 16
 
@@ -122,11 +186,35 @@ export default function App() {
 
   const panel = {
 
-    maxWidth: 760, margin: '25px auto', padding: 22,
+    maxWidth: 760,
 
-    background: '#fff', borderRadius: 14,
+    margin: '25px auto',
+
+    padding: 22,
+
+    background: '#fff',
+
+    borderRadius: 14,
 
     boxShadow: '0 2px 14px rgba(0,0,0,.08)'
+
+  };
+
+  const filterStyle = {
+
+    padding: 12,
+
+    border: '1px solid #dce5dc',
+
+    borderRadius: 10,
+
+    background: '#fff',
+
+    width: '100%',
+
+    fontSize: 15,
+
+    color: '#405749'
 
   };
 
@@ -150,7 +238,13 @@ export default function App() {
 
     if (showOrganiser) {
 
-      organiserRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      organiserRef.current?.scrollIntoView({
+
+        behavior: 'smooth',
+
+        block: 'start'
+
+      });
 
     }
 
@@ -162,7 +256,11 @@ export default function App() {
 
     const { data, error } = await supabase
 
-      .from('event_images').select('*').order('display_order');
+      .from('event_images')
+
+      .select('*')
+
+      .order('display_order');
 
     if (!error) setImages(data || []);
 
@@ -242,9 +340,21 @@ export default function App() {
 
     const [o, a] = await Promise.all([
 
-      supabase.from('organisers').select('*').eq('user_id', userId).maybeSingle(),
+      supabase.from('organisers')
 
-      supabase.from('admin_users').select('user_id').eq('user_id', userId).maybeSingle()
+        .select('*')
+
+        .eq('user_id', userId)
+
+        .maybeSingle(),
+
+      supabase.from('admin_users')
+
+        .select('user_id')
+
+        .eq('user_id', userId)
+
+        .maybeSingle()
 
     ]);
 
@@ -255,8 +365,6 @@ export default function App() {
     setIsAdmin(!!a.data && !a.error);
 
   }
-
-  // Remove your own Founding Organiser number without deleting your account.
 
   async function removeFoundingNumber() {
 
@@ -301,10 +409,6 @@ export default function App() {
     setBusy(false);
 
   }
-
-  // ADMIN: Remove an individual organiser from the public Founding Organisers list.
-
-  // Their business account and events are NOT deleted.
 
   async function removeFoundingOrganiser(org) {
 
@@ -354,7 +458,9 @@ export default function App() {
 
       const { data, error } = await supabase
 
-        .from('events').select('*')
+        .from('events')
+
+        .select('*')
 
         .eq('organiser_id', profile.id)
 
@@ -374,7 +480,9 @@ export default function App() {
 
       const { data, error } = await supabase
 
-        .from('events').select('*')
+        .from('events')
+
+        .select('*')
 
         .eq('status', 'pending')
 
@@ -392,7 +500,9 @@ export default function App() {
 
     if (admin || profile) {
 
-      let q = supabase.from('event_payments').select('*')
+      let q = supabase.from('event_payments')
+
+        .select('*')
 
         .order('created_at', { ascending: false });
 
@@ -418,7 +528,11 @@ export default function App() {
 
           eventIds.length
 
-            ? supabase.from('events').select('id,title,status').in('id', eventIds)
+            ? supabase.from('events')
+
+                .select('id,title,status')
+
+                .in('id', eventIds)
 
             : Promise.resolve({ data: [] }),
 
@@ -426,7 +540,9 @@ export default function App() {
 
             ? supabase.from('organisers')
 
-                .select('id,business_name,contact_email').in('id', organiserIds)
+                .select('id,business_name,contact_email')
+
+                .in('id', organiserIds)
 
             : Promise.resolve({ data: [] })
 
@@ -482,35 +598,39 @@ export default function App() {
 
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange(
 
-      const u = session?.user || null;
+      (_event, session) => {
 
-      setUser(u);
+        const u = session?.user || null;
 
-      if (u) {
+        setUser(u);
 
-        loadProfile(u.id);
+        if (u) {
 
-      } else {
+          loadProfile(u.id);
 
-        setOrganiser(null);
+        } else {
 
-        setIsAdmin(false);
+          setOrganiser(null);
 
-        setMyEvents([]);
+          setIsAdmin(false);
 
-        setAdminEvents([]);
+          setMyEvents([]);
 
-        setPayments([]);
+          setAdminEvents([]);
 
-        setPaymentDetails({});
+          setPayments([]);
 
-        setEditingId(null);
+          setPaymentDetails({});
+
+          setEditingId(null);
+
+        }
 
       }
 
-    });
+    );
 
     return () => listener.subscription.unsubscribe();
 
@@ -534,15 +654,165 @@ export default function App() {
 
   }, [organiser, isAdmin]);
 
-  const visible = useMemo(() => events.filter(e => {
+  // NEW DISCOVERY FILTERS
 
-    const haystack = `${e.title} ${e.town} ${e.county} ${e.description || ''}`.toLowerCase();
+  const visible = useMemo(() => {
 
-    return haystack.includes(search.toLowerCase()) &&
+    const now = new Date();
 
-      (category === 'All' || String(e.category_id) === String(category));
+    const today = startOfDay(now);
 
-  }), [events, search, category]);
+    const tomorrow = new Date(today);
+
+    tomorrow.setDate(tomorrow.getDate() + 1);
+
+    const nextWeek = new Date(today);
+
+    nextWeek.setDate(nextWeek.getDate() + 7);
+
+    const saturday = new Date(today);
+
+    saturday.setDate(today.getDate() + ((6 - today.getDay() + 7) % 7));
+
+    const sunday = new Date(saturday);
+
+    sunday.setDate(sunday.getDate() + 1);
+
+    sunday.setHours(23, 59, 59, 999);
+
+    return events.filter(e => {
+
+      const text = [
+
+        e.title,
+
+        e.description,
+
+        e.venue_name,
+
+        e.address,
+
+        e.town,
+
+        e.county,
+
+        e.postcode
+
+      ].filter(Boolean).join(' ').toLowerCase();
+
+      const searchMatch = text.includes(search.trim().toLowerCase());
+
+      const locationText = [
+
+        e.venue_name,
+
+        e.address,
+
+        e.town,
+
+        e.county,
+
+        e.postcode
+
+      ].filter(Boolean).join(' ').toLowerCase();
+
+      const locationMatch = locationText.includes(
+
+        locationSearch.trim().toLowerCase()
+
+      );
+
+      const categoryMatch =
+
+        category === 'All' ||
+
+        String(e.category_id) === String(category);
+
+      const eventDate = e.start_date ? new Date(e.start_date) : null;
+
+      let dateMatch = true;
+
+      if (dateFilter !== 'All') {
+
+        if (!eventDate || Number.isNaN(eventDate.getTime())) {
+
+          dateMatch = false;
+
+        } else {
+
+          const eventDay = startOfDay(eventDate);
+
+          if (dateFilter === 'Today') {
+
+            dateMatch = eventDay.getTime() === today.getTime();
+
+          }
+
+          if (dateFilter === 'Tomorrow') {
+
+            dateMatch = eventDay.getTime() === tomorrow.getTime();
+
+          }
+
+          if (dateFilter === 'Weekend') {
+
+            dateMatch = eventDate >= saturday && eventDate <= sunday;
+
+          }
+
+          if (dateFilter === 'Next7') {
+
+            dateMatch = eventDate >= today && eventDate < nextWeek;
+
+          }
+
+        }
+
+      }
+
+      const ageMatch = ageMatches(e, ageFilter);
+
+      const price = Number(e.ticket_price || 0);
+
+      let priceMatch = true;
+
+      if (priceFilter === 'Free') priceMatch = price === 0;
+
+      if (priceFilter === 'Under10') priceMatch = price >= 0 && price < 10;
+
+      if (priceFilter === 'Under20') priceMatch = price >= 0 && price < 20;
+
+      return searchMatch &&
+
+        locationMatch &&
+
+        categoryMatch &&
+
+        dateMatch &&
+
+        ageMatch &&
+
+        priceMatch;
+
+    });
+
+  }, [
+
+    events,
+
+    search,
+
+    locationSearch,
+
+    category,
+
+    dateFilter,
+
+    ageFilter,
+
+    priceFilter
+
+  ]);
 
   const photosFor = id => images
 
@@ -558,9 +828,27 @@ export default function App() {
 
     );
 
-  const coverFor = id => photosFor(id).find(x => x.is_cover) || photosFor(id)[0];
+  const coverFor = id =>
+
+    photosFor(id).find(x => x.is_cover) || photosFor(id)[0];
 
   const paymentFor = id => payments.find(p => p.event_id === id);
+
+  function resetFilters() {
+
+    setSearch('');
+
+    setLocationSearch('');
+
+    setCategory('All');
+
+    setDateFilter('All');
+
+    setAgeFilter('All');
+
+    setPriceFilter('All');
+
+  }
 
   function clearPhotos() {
 
@@ -658,15 +946,25 @@ export default function App() {
 
       const path = `${organiser.id}/${eventId}/${Date.now()}-${i}-${safe}`;
 
-      const { error } = await supabase.storage.from('event-images').upload(path, f, {
+      const { error } = await supabase.storage
 
-        cacheControl: '3600', upsert: false
+        .from('event-images')
 
-      });
+        .upload(path, f, {
+
+          cacheControl: '3600',
+
+          upsert: false
+
+        });
 
       if (error) throw error;
 
-      const { data } = supabase.storage.from('event-images').getPublicUrl(path);
+      const { data } = supabase.storage
+
+        .from('event-images')
+
+        .getPublicUrl(path);
 
       rows.push({
 
@@ -704,7 +1002,11 @@ export default function App() {
 
         const path = decodeURIComponent(photo.image_url.split(marker)[1]);
 
-        const { error } = await supabase.storage.from('event-images').remove([path]);
+        const { error } = await supabase.storage
+
+          .from('event-images')
+
+          .remove([path]);
 
         if (error) throw error;
 
@@ -712,7 +1014,11 @@ export default function App() {
 
       const { error } = await supabase.from('event_images')
 
-        .delete().eq('id', photo.id).eq('event_id', photo.event_id);
+        .delete()
+
+        .eq('id', photo.id)
+
+        .eq('event_id', photo.event_id);
 
       if (error) throw error;
 
@@ -736,7 +1042,9 @@ export default function App() {
 
     const a = await supabase.from('event_images')
 
-      .update({ is_cover: false }).eq('event_id', photo.event_id);
+      .update({ is_cover: false })
+
+      .eq('event_id', photo.event_id);
 
     if (a.error) {
 
@@ -746,7 +1054,11 @@ export default function App() {
 
       const b = await supabase.from('event_images')
 
-        .update({ is_cover: true }).eq('id', photo.id).eq('event_id', photo.event_id);
+        .update({ is_cover: true })
+
+        .eq('id', photo.id)
+
+        .eq('event_id', photo.event_id);
 
       if (b.error) {
 
@@ -806,7 +1118,9 @@ export default function App() {
 
     setMessage('Editing: ' + e.title);
 
-    document.getElementById('event-form')?.scrollIntoView({ behavior: 'smooth' });
+    document.getElementById('event-form')
+
+      ?.scrollIntoView({ behavior: 'smooth' });
 
   }
 
@@ -818,7 +1132,11 @@ export default function App() {
 
     const { error } = await supabase.from('events')
 
-      .delete().eq('id', id).eq('organiser_id', organiser.id);
+      .delete()
+
+      .eq('id', id)
+
+      .eq('organiser_id', organiser.id);
 
     if (error) {
 
@@ -850,7 +1168,13 @@ export default function App() {
 
       if (authMode === 'signup') {
 
-        const { data, error } = await supabase.auth.signUp({ email, password });
+        const { data, error } = await supabase.auth.signUp({
+
+          email,
+
+          password
+
+        });
 
         if (error) throw error;
 
@@ -896,7 +1220,9 @@ export default function App() {
 
         const { data, error } = await supabase.auth.signInWithPassword({
 
-          email, password
+          email,
+
+          password
 
         });
 
@@ -1036,7 +1362,11 @@ export default function App() {
 
       start_date: new Date(form.start_date).toISOString(),
 
-      end_date: form.end_date ? new Date(form.end_date).toISOString() : null,
+      end_date: form.end_date
+
+        ? new Date(form.end_date).toISOString()
+
+        : null,
 
       ticket_price: Number(form.ticket_price || 0),
 
@@ -1086,7 +1416,7 @@ export default function App() {
 
       }
 
-      // Standard event listings are free.
+      // Standard event listings remain free.
 
       // No event_payments record is created for a standard listing.
 
@@ -1132,8 +1462,6 @@ export default function App() {
 
   }
 
-  // Approve a free event directly from the admin review list.
-
   async function approveFreeEvent(eventId) {
 
     if (!isAdmin) return;
@@ -1166,8 +1494,6 @@ export default function App() {
 
   }
 
-  // Reject a submitted event without deleting it.
-
   async function rejectEvent(eventId) {
 
     if (!isAdmin) return;
@@ -1199,8 +1525,6 @@ export default function App() {
     setBusy(false);
 
   }
-
-  // Retained for any older payment records and future paid promotions.
 
   async function markPaid(payment) {
 
@@ -1237,8 +1561,6 @@ export default function App() {
     setBusy(false);
 
   }
-
-  // Legacy payment approval is retained separately from free event approval.
 
   async function approveEvent(payment) {
 
@@ -1764,7 +2086,13 @@ export default function App() {
 
                         <h3>{ev.title}</h3>
 
-                        <p>📍 {ev.town}{ev.county ? `, ${ev.county}` : ''}</p>
+                        <p>
+
+                          📍 {ev.town}
+
+                          {ev.county ? `, ${ev.county}` : ''}
+
+                        </p>
 
                         <p>📅 {dateText(ev.start_date)}</p>
 
@@ -1774,11 +2102,7 @@ export default function App() {
 
                         </p>
 
-                        <p>
-
-                          <strong>Listing fee:</strong> FREE
-
-                        </p>
+                        <p><strong>Listing fee:</strong> FREE</p>
 
                         <button
 
@@ -2238,11 +2562,7 @@ export default function App() {
 
                           <strong>Event listing fee: FREE</strong>
 
-                          <p>
-
-                            No payment is required for a standard event listing.
-
-                          </p>
+                          <p>No payment is required for a standard event listing.</p>
 
                           {paymentFor(ev.id) && (
 
@@ -2734,8 +3054,6 @@ export default function App() {
 
               >
 
-                {/* Trophy and admin-only remove button */}
-
                 <div style={{
 
                   display: 'flex',
@@ -2874,7 +3192,11 @@ export default function App() {
 
           </div>
 
-          <span className="event-count">{events.length} events</span>
+          <span className="event-count">
+
+            {visible.length} of {events.length} events
+
+          </span>
 
         </div>
 
@@ -2884,13 +3206,231 @@ export default function App() {
 
           type="search"
 
-          placeholder="Search events, towns or places..."
+          placeholder="Search events, venues, towns or places..."
 
           value={search}
 
           onChange={e => setSearch(e.target.value)}
 
         />
+
+        <div style={{
+
+          background: '#fff',
+
+          border: '1px solid #e2eae2',
+
+          borderRadius: 16,
+
+          padding: 16,
+
+          marginBottom: 18
+
+        }}>
+
+          <h3 style={{ color: '#244d3b', marginTop: 0 }}>
+
+            🔎 Find your perfect day out
+
+          </h3>
+
+          <label style={{
+
+            display: 'block',
+
+            fontWeight: 'bold',
+
+            marginBottom: 7,
+
+            color: '#405749'
+
+          }}>
+
+            📍 Where do you want to go?
+
+          </label>
+
+          <input
+
+            style={filterStyle}
+
+            type="search"
+
+            placeholder="Enter town, county or postcode..."
+
+            value={locationSearch}
+
+            onChange={e => setLocationSearch(e.target.value)}
+
+          />
+
+          <div style={{
+
+            display: 'grid',
+
+            gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))',
+
+            gap: 12,
+
+            marginTop: 16
+
+          }}>
+
+            <div>
+
+              <label style={{
+
+                display: 'block',
+
+                fontWeight: 'bold',
+
+                marginBottom: 7,
+
+                color: '#405749'
+
+              }}>
+
+                📅 When?
+
+              </label>
+
+              <select
+
+                style={filterStyle}
+
+                value={dateFilter}
+
+                onChange={e => setDateFilter(e.target.value)}
+
+              >
+
+                <option value="All">Any date</option>
+
+                <option value="Today">Today</option>
+
+                <option value="Tomorrow">Tomorrow</option>
+
+                <option value="Weekend">This weekend</option>
+
+                <option value="Next7">Next 7 days</option>
+
+              </select>
+
+            </div>
+
+            <div>
+
+              <label style={{
+
+                display: 'block',
+
+                fontWeight: 'bold',
+
+                marginBottom: 7,
+
+                color: '#405749'
+
+              }}>
+
+                👨‍👩‍👧‍👦 Age group
+
+              </label>
+
+              <select
+
+                style={filterStyle}
+
+                value={ageFilter}
+
+                onChange={e => setAgeFilter(e.target.value)}
+
+              >
+
+                <option value="All">All ages</option>
+
+                <option value="Baby">Babies (0–1)</option>
+
+                <option value="Toddler">Toddlers (1–3)</option>
+
+                <option value="Preschool">Preschool (3–5)</option>
+
+                <option value="Children">Children (5–12)</option>
+
+                <option value="Teens">Teenagers (13–17)</option>
+
+              </select>
+
+            </div>
+
+            <div>
+
+              <label style={{
+
+                display: 'block',
+
+                fontWeight: 'bold',
+
+                marginBottom: 7,
+
+                color: '#405749'
+
+              }}>
+
+                💷 Price
+
+              </label>
+
+              <select
+
+                style={filterStyle}
+
+                value={priceFilter}
+
+                onChange={e => setPriceFilter(e.target.value)}
+
+              >
+
+                <option value="All">Any price</option>
+
+                <option value="Free">Free events</option>
+
+                <option value="Under10">Under £10</option>
+
+                <option value="Under20">Under £20</option>
+
+              </select>
+
+            </div>
+
+          </div>
+
+          <button
+
+            type="button"
+
+            onClick={resetFilters}
+
+            style={{
+
+              ...btn,
+
+              marginTop: 14,
+
+              marginLeft: 0,
+
+              color: '#315e46',
+
+              borderColor: '#315e46'
+
+            }}
+
+          >
+
+            ↻ Clear all filters
+
+          </button>
+
+        </div>
 
         <div className="categories">
 
@@ -2926,9 +3466,17 @@ export default function App() {
 
         </div>
 
-        {loading && <p className="message">Loading family adventures...</p>}
+        {loading && (
 
-        {error && <p className="message error">{error}</p>}
+          <p className="message">Loading family adventures...</p>
+
+        )}
+
+        {error && (
+
+          <p className="message error">{error}</p>
+
+        )}
 
         {!loading && !error && visible.length === 0 && (
 
@@ -2938,7 +3486,23 @@ export default function App() {
 
             <h3>No events found</h3>
 
-            <p>Try another search or choose a different category.</p>
+            <p>
+
+              Try changing your search or filters to find more family adventures.
+
+            </p>
+
+            <button
+
+              className="hero-button"
+
+              onClick={resetFilters}
+
+            >
+
+              Show all events
+
+            </button>
 
           </div>
 
