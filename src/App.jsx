@@ -217,7 +217,9 @@ export default function App() {
   const [showOrganiser, setShowOrganiser] = useState(false);
 
   const [showFounders, setShowFounders] = useState(false);
-
+  
+  const [showMap, setShowMap] = useState(false);
+  
   const [authMode, setAuthMode] = useState('signup');
 
   const [authLoading, setAuthLoading] = useState(false);
@@ -3905,7 +3907,36 @@ export default function App() {
           </div>
 
         )}
+<div style={{ margin: '18px 0' }}>
+  <button
+    type="button"
+    style={{
+      padding: '12px 18px',
+      borderRadius: '10px',
+      border: 'none',
+      background: '#315e46',
+      color: '#fff',
+      fontWeight: 'bold',
+      cursor: 'pointer'
+    }}
+    onClick={() => setShowMap(value => !value)}
+  >
+    {showMap ? 'Hide map' : '🗺️ Show events on map'}
+  </button>
 
+  {showMap && (
+    <div style={{ marginTop: 12 }}>
+      <EventMap
+        events={visible}
+        userLocation={userLocation}
+        onSelectEvent={setSelected}
+      />
+      <p style={{ color: '#52665a', fontSize: 13 }}>
+        Showing events with available map locations. Tap a pin to view event details.
+      </p>
+    </div>
+  )}
+</div>
         <div className="event-grid">
 
           {visible.map(ev => {
