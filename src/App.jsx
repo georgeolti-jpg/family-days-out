@@ -1,6 +1,4 @@
-
-
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 
 import EventMap from './EventMap.jsx';
 
@@ -12,31 +10,35 @@ const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
 const supabase = url && key ? createClient(url, key) : null;
 
+const MAX_PHOTOS = 8;
+
 const emptyForm = {
 
-  title: '', description: '', category_id: '', venue_name: '', address: '',
+  title: '', description: '', category_id: '', venue_name: '',
 
-  town: '', county: '', postcode: '', start_date: '', end_date: '',
+  address: '', town: '', county: 'Kent', postcode: '',
 
-  ticket_price: '0', minimum_age: '', maximum_age: '', website_url: ''
+  start_date: '', end_date: '', ticket_price: '0',
+
+  minimum_age: '', maximum_age: '', website_url: ''
 
 };
-
-const MAX_PHOTOS = 8;
 
 const money = value =>
 
   Number(value) === 0 ? 'Free' : `£${Number(value).toFixed(2)}`;
 
-const dateText = value => value
+const dateText = value =>
 
-  ? new Date(value).toLocaleDateString('en-GB', {
+  value
 
-      day: 'numeric', month: 'short', year: 'numeric'
+    ? new Date(value).toLocaleDateString('en-GB', {
 
-    })
+        day: 'numeric', month: 'short', year: 'numeric'
 
-  : 'Date to be confirmed';
+      })
+
+    : 'Date to be confirmed';
 
 const localDate = value => {
 
@@ -52,27 +54,23 @@ const localDate = value => {
 
 function distanceMiles(a, b) {
 
-  const toRad = value => value * Math.PI / 180;
+  const rad = n => n * Math.PI / 180;
 
-  const earthRadius = 3958.8;
+  const dLat = rad(b.latitude - a.latitude);
 
-  const dLat = toRad(b.latitude - a.latitude);
+  const dLon = rad(b.longitude - a.longitude);
 
-  const dLon = toRad(b.longitude - a.longitude);
+  const lat1 = rad(a.latitude);
 
-  const lat1 = toRad(a.latitude);
-
-  const lat2 = toRad(b.latitude);
+  const lat2 = rad(b.latitude);
 
   const x =
 
     Math.sin(dLat / 2) ** 2 +
 
-    Math.cos(lat1) * Math.cos(lat2) *
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
 
-    Math.sin(dLon / 2) ** 2;
-
-  return 2 * earthRadius * Math.asin(Math.sqrt(x));
+  return 3958.8 * 2 * Math.asin(Math.sqrt(x));
 
 }
 
@@ -90,19 +88,7 @@ async function coordinatesForPostcode(postcode) {
 
     const data = await response.json();
 
-    if (
-
-      response.ok &&
-
-      data.status === 200 &&
-
-      data.result &&
-
-      Number.isFinite(Number(data.result.latitude)) &&
-
-      Number.isFinite(Number(data.result.longitude))
-
-    ) {
+    if (response.ok && data.status === 200 && data.result) {
 
       return {
 
@@ -134,13 +120,13 @@ function startOfDay(date) {
 
 }
 
-function ageMatches(event, group) {
+function ageMatches(item, group) {
 
   if (group === 'All') return true;
 
-  const min = event.minimum_age == null ? 0 : Number(event.minimum_age);
+  const min = item.minimum_age == null ? 0 : Number(item.minimum_age);
 
-  const max = event.maximum_age == null ? 99 : Number(event.maximum_age);
+  const max = item.maximum_age == null ? 99 : Number(item.maximum_age);
 
   const ranges = {
 
@@ -158,15 +144,23 @@ function ageMatches(event, group) {
 
   const range = ranges[group];
 
-  if (!range) return true;
+  return !range || (min <= range[1] && max >= range[0]);
 
-  return min <= range[1] && max >= range[0];
+}
+
+function normaliseWebsite(value) {
+
+  if (!value) return '';
+
+  return /^https?:\/\//i.test(value) ? value : `https://${value}`;
 
 }
 
 export default function App() {
 
   const [events, setEvents] = useState([]);
+
+  const [places, setPlaces] = useState([]);
 
   const [images, setImages] = useState([]);
 
@@ -194,6 +188,10 @@ export default function App() {
 
   const [priceFilter, setPriceFilter] = useState('All');
 
+  const [contentType, setContentType] = useState('All');
+
+  const [placeTypeFilter, setPlaceTypeFilter] = useState('All');
+
   const [favourites, setFavourites] = useState([]);
 
   const [loading, setLoading] = useState(true);
@@ -217,9 +215,9 @@ export default function App() {
   const [showOrganiser, setShowOrganiser] = useState(false);
 
   const [showFounders, setShowFounders] = useState(false);
-  
+
   const [showMap, setShowMap] = useState(false);
-  
+
   const [authMode, setAuthMode] = useState('signup');
 
   const [authLoading, setAuthLoading] = useState(false);
@@ -246,41 +244,25 @@ export default function App() {
 
   const [previews, setPreviews] = useState([]);
 
-  const previewRef = React.useRef([]);
+  const previewRef = useRef([]);
 
-  const organiserRef = React.useRef(null);
+  const organiserRef = useRef(null);
 
   const field = {
 
-    display: 'block',
+    display: 'block', width: '100%', padding: 12, marginBottom: 12,
 
-    width: '100%',
+    border: '1px solid #ccc', borderRadius: 8,
 
-    padding: 12,
-
-    marginBottom: 12,
-
-    border: '1px solid #ccc',
-
-    borderRadius: 8,
-
-    boxSizing: 'border-box',
-
-    fontSize: 16
+    boxSizing: 'border-box', fontSize: 16
 
   };
 
   const panel = {
 
-    maxWidth: 760,
+    maxWidth: 850, margin: '25px auto', padding: 22,
 
-    margin: '25px auto',
-
-    padding: 22,
-
-    background: '#fff',
-
-    borderRadius: 14,
+    background: '#fff', borderRadius: 14,
 
     boxShadow: '0 2px 14px rgba(0,0,0,.08)'
 
@@ -288,19 +270,21 @@ export default function App() {
 
   const filterStyle = {
 
-    padding: 12,
+    padding: 12, border: '1px solid #dce5dc',
 
-    border: '1px solid #dce5dc',
+    borderRadius: 10, background: '#fff',
 
-    borderRadius: 10,
+    width: '100%', fontSize: 15, color: '#405749'
 
-    background: '#fff',
+  };
 
-    width: '100%',
+  const btn = {
 
-    fontSize: 15,
+    padding: '9px 13px', borderRadius: 8,
 
-    color: '#405749'
+    border: '1px solid #cbd5e1', background: '#fff',
+
+    cursor: 'pointer', margin: 4
 
   };
 
@@ -326,9 +310,7 @@ export default function App() {
 
       organiserRef.current?.scrollIntoView({
 
-        behavior: 'smooth',
-
-        block: 'start'
+        behavior: 'smooth', block: 'start'
 
       });
 
@@ -340,11 +322,7 @@ export default function App() {
 
     if (!navigator.geolocation) {
 
-      setLocationStatus(
-
-        'Location is not supported. Please search by town or postcode.'
-
-      );
+      setLocationStatus('Location is not supported. Search by town or postcode.');
 
       return;
 
@@ -364,21 +342,17 @@ export default function App() {
 
         });
 
-        setLocationStatus(
-
-          'Location found! Showing nearby events first.'
-
-        );
+        setLocationStatus('Location found! Nearby listings are shown first.');
 
       },
 
-      error => {
+      err => {
 
         setUserLocation(null);
 
         setLocationStatus(
 
-          error.code === 1
+          err.code === 1
 
             ? 'Location permission was denied. You can still search by town or postcode.'
 
@@ -388,15 +362,7 @@ export default function App() {
 
       },
 
-      {
-
-        enableHighAccuracy: false,
-
-        timeout: 12000,
-
-        maximumAge: 300000
-
-      }
+      { enableHighAccuracy: false, timeout: 12000, maximumAge: 300000 }
 
     );
 
@@ -430,7 +396,9 @@ export default function App() {
 
     }
 
-    const [e, c, i, f] = await Promise.all([
+    setError('');
+
+    const [e, p, c, i, f] = await Promise.all([
 
       supabase.from('events')
 
@@ -439,6 +407,14 @@ export default function App() {
         .eq('status', 'approved')
 
         .order('start_date'),
+
+      supabase.from('places')
+
+        .select('*')
+
+        .eq('status', 'approved')
+
+        .order('name'),
 
       supabase.from('categories')
 
@@ -466,21 +442,25 @@ export default function App() {
 
     else setEvents(e.data || []);
 
+    if (p.error) {
+
+      console.error('Places directory:', p.error.message);
+
+      setPlaces([]);
+
+    } else {
+
+      setPlaces(p.data || []);
+
+    }
+
     if (c.error) setError(c.error.message);
 
     else setCategories(c.data || []);
 
     if (!i.error) setImages(i.data || []);
 
-    if (f.error) {
-
-      console.error('Founding organisers:', f.error.message);
-
-    } else {
-
-      setFoundingOrganisers(f.data || []);
-
-    }
+    if (!f.error) setFoundingOrganisers(f.data || []);
 
     setLoading(false);
 
@@ -524,13 +504,11 @@ export default function App() {
 
     if (!window.confirm(
 
-      'Remove your Founding Organiser number? Your business account and events will remain safe.'
+      'Remove your Founding Organiser number? Your account and events will remain.'
 
     )) return;
 
     setBusy(true);
-
-    setMessage('');
 
     const { data, error } = await supabase
 
@@ -568,33 +546,27 @@ export default function App() {
 
     if (!window.confirm(
 
-      `Remove ${org.business_name} from Founding Organisers? Their account and events will remain.`
+      `Remove ${org.business_name} from Founding Organisers?`
 
     )) return;
 
     setBusy(true);
 
-    setMessage('');
-
-    const { error } = await supabase
-
-      .from('organisers')
+    const { error } = await supabase.from('organisers')
 
       .update({ founding_organiser_number: null })
 
       .eq('id', org.id);
 
-    if (error) {
+    setMessage(error
 
-      setMessage('Could not remove organiser: ' + error.message);
+      ? 'Could not remove organiser: ' + error.message
 
-    } else {
+      : `${org.business_name} has been removed from Founding Organisers.`
 
-      setMessage(`${org.business_name} has been removed from Founding Organisers.`);
+    );
 
-      await loadPublic();
-
-    }
+    if (!error) await loadPublic();
 
     setBusy(false);
 
@@ -608,9 +580,7 @@ export default function App() {
 
     if (profile) {
 
-      const { data, error } = await supabase
-
-        .from('events')
+      const { data, error } = await supabase.from('events')
 
         .select('*')
 
@@ -630,9 +600,7 @@ export default function App() {
 
     if (admin) {
 
-      const { data, error } = await supabase
-
-        .from('events')
+      const { data, error } = await supabase.from('events')
 
         .select('*')
 
@@ -680,11 +648,7 @@ export default function App() {
 
           eventIds.length
 
-            ? supabase.from('events')
-
-                .select('id,title,status')
-
-                .in('id', eventIds)
+            ? supabase.from('events').select('id,title,status').in('id', eventIds)
 
             : Promise.resolve({ data: [] }),
 
@@ -834,19 +798,9 @@ export default function App() {
 
       const text = [
 
-        e.title,
+        e.title, e.description, e.venue_name, e.address,
 
-        e.description,
-
-        e.venue_name,
-
-        e.address,
-
-        e.town,
-
-        e.county,
-
-        e.postcode
+        e.town, e.county, e.postcode
 
       ].filter(Boolean).join(' ').toLowerCase();
 
@@ -854,15 +808,7 @@ export default function App() {
 
       const locationText = [
 
-        e.venue_name,
-
-        e.address,
-
-        e.town,
-
-        e.county,
-
-        e.postcode
+        e.venue_name, e.address, e.town, e.county, e.postcode
 
       ].filter(Boolean).join(' ').toLowerCase();
 
@@ -874,9 +820,7 @@ export default function App() {
 
       const categoryMatch =
 
-        category === 'All' ||
-
-        String(e.category_id) === String(category);
+        category === 'All' || String(e.category_id) === String(category);
 
       const eventDate = e.start_date ? new Date(e.start_date) : null;
 
@@ -934,9 +878,7 @@ export default function App() {
 
       const hasCoordinates =
 
-        e.latitude != null &&
-
-        e.longitude != null &&
+        e.latitude != null && e.longitude != null &&
 
         Number.isFinite(Number(e.latitude)) &&
 
@@ -946,31 +888,19 @@ export default function App() {
 
       if (userLocation && distanceFilter !== 'Any') {
 
-        distanceMatch = hasCoordinates &&
+        distanceMatch = hasCoordinates && distanceMiles(
 
-          distanceMiles(userLocation, {
+          userLocation,
 
-            latitude: Number(e.latitude),
+          { latitude: Number(e.latitude), longitude: Number(e.longitude) }
 
-            longitude: Number(e.longitude)
-
-          }) <= Number(distanceFilter);
+        ) <= Number(distanceFilter);
 
       }
 
-      return searchMatch &&
+      return searchMatch && locationMatch && categoryMatch &&
 
-        locationMatch &&
-
-        categoryMatch &&
-
-        dateMatch &&
-
-        ageMatch &&
-
-        priceMatch &&
-
-        distanceMatch;
+        dateMatch && ageMatch && priceMatch && distanceMatch;
 
     });
 
@@ -980,11 +910,7 @@ export default function App() {
 
       const getDistance = event => {
 
-        if (event.latitude == null || event.longitude == null) {
-
-          return Infinity;
-
-        }
+        if (event.latitude == null || event.longitude == null) return Infinity;
 
         return distanceMiles(userLocation, {
 
@@ -1002,25 +928,123 @@ export default function App() {
 
   }, [
 
-    events,
+    events, search, locationSearch, category, dateFilter,
 
-    search,
-
-    locationSearch,
-
-    category,
-
-    dateFilter,
-
-    ageFilter,
-
-    priceFilter,
-
-    userLocation,
-
-    distanceFilter
+    ageFilter, priceFilter, userLocation, distanceFilter
 
   ]);
+
+  // Permanent places have their own filters. Event date filters do not apply.
+
+  const visiblePlaces = useMemo(() => {
+
+    const filtered = places.filter(place => {
+
+      const text = [
+
+        place.name, place.description, place.place_type,
+
+        place.category, place.venue_name, place.address,
+
+        place.town, place.county, place.postcode
+
+      ].filter(Boolean).join(' ').toLowerCase();
+
+      const searchMatch = text.includes(search.trim().toLowerCase());
+
+      const locationText = [
+
+        place.address, place.town, place.county, place.postcode
+
+      ].filter(Boolean).join(' ').toLowerCase();
+
+      const locationMatch = locationText.includes(
+
+        locationSearch.trim().toLowerCase()
+
+      );
+
+      const typeMatch =
+
+        placeTypeFilter === 'All' ||
+
+        String(place.place_type || '').toLowerCase() ===
+
+          placeTypeFilter.toLowerCase() ||
+
+        String(place.category || '').toLowerCase() ===
+
+          placeTypeFilter.toLowerCase();
+
+      const ageMatch = ageMatches(place, ageFilter);
+
+      const hasCoordinates =
+
+        place.latitude != null && place.longitude != null &&
+
+        Number.isFinite(Number(place.latitude)) &&
+
+        Number.isFinite(Number(place.longitude));
+
+      let distanceMatch = true;
+
+      if (userLocation && distanceFilter !== 'Any') {
+
+        distanceMatch = hasCoordinates && distanceMiles(
+
+          userLocation,
+
+          { latitude: Number(place.latitude), longitude: Number(place.longitude) }
+
+        ) <= Number(distanceFilter);
+
+      }
+
+      return searchMatch && locationMatch && typeMatch &&
+
+        ageMatch && distanceMatch;
+
+    });
+
+    if (!userLocation) return filtered;
+
+    return filtered.sort((a, b) => {
+
+      const getDistance = place => {
+
+        if (place.latitude == null || place.longitude == null) return Infinity;
+
+        return distanceMiles(userLocation, {
+
+          latitude: Number(place.latitude),
+
+          longitude: Number(place.longitude)
+
+        });
+
+      };
+
+      return getDistance(a) - getDistance(b);
+
+    });
+
+  }, [places, search, locationSearch, placeTypeFilter, ageFilter, userLocation, distanceFilter]);
+
+  const placeTypes = useMemo(() => {
+
+    const values = new Set();
+
+    places.forEach(place => {
+
+      if (place.place_type) values.add(place.place_type);
+
+      else if (place.category) values.add(place.category);
+
+    });
+
+    return [...values].sort((a, b) => a.localeCompare(b));
+
+  }, [places]);
 
   const photosFor = id => images
 
@@ -1057,6 +1081,10 @@ export default function App() {
     setPriceFilter('All');
 
     setDistanceFilter('Any');
+
+    setPlaceTypeFilter('All');
+
+    setContentType('All');
 
   }
 
@@ -1160,13 +1188,7 @@ export default function App() {
 
         .from('event-images')
 
-        .upload(path, f, {
-
-          cacheControl: '3600',
-
-          upsert: false
-
-        });
+        .upload(path, f, { cacheControl: '3600', upsert: false });
 
       if (error) throw error;
 
@@ -1214,9 +1236,7 @@ export default function App() {
 
         const { error } = await supabase.storage
 
-          .from('event-images')
-
-          .remove([path]);
+          .from('event-images').remove([path]);
 
         if (error) throw error;
 
@@ -1270,11 +1290,9 @@ export default function App() {
 
         .eq('event_id', photo.event_id);
 
-      if (b.error) {
+      if (b.error) setMessage(b.error.message);
 
-        setMessage(b.error.message);
-
-      } else {
+      else {
 
         setMessage('Cover photo updated.');
 
@@ -1348,17 +1366,17 @@ export default function App() {
 
       .eq('organiser_id', organiser.id);
 
-    if (error) {
+    if (error) setMessage(error.message);
 
-      setMessage(error.message);
-
-    } else {
+    else {
 
       setMessage('Event deleted.');
 
       await loadDashboard();
 
       await refreshImages();
+
+      await loadPublic();
 
     }
 
@@ -1378,13 +1396,7 @@ export default function App() {
 
       if (authMode === 'signup') {
 
-        const { data, error } = await supabase.auth.signUp({
-
-          email,
-
-          password
-
-        });
+        const { data, error } = await supabase.auth.signUp({ email, password });
 
         if (error) throw error;
 
@@ -1430,9 +1442,7 @@ export default function App() {
 
         const { data, error } = await supabase.auth.signInWithPassword({
 
-          email,
-
-          password
+          email, password
 
         });
 
@@ -1484,11 +1494,9 @@ export default function App() {
 
       .single();
 
-    if (error) {
+    if (error) setMessage(error.message);
 
-      setMessage(error.message);
-
-    } else {
+    else {
 
       setOrganiser(data);
 
@@ -1588,11 +1596,7 @@ export default function App() {
 
         start_date: new Date(form.start_date).toISOString(),
 
-        end_date: form.end_date
-
-          ? new Date(form.end_date).toISOString()
-
-          : null,
+        end_date: form.end_date ? new Date(form.end_date).toISOString() : null,
 
         ticket_price: Number(form.ticket_price || 0),
 
@@ -1640,10 +1644,6 @@ export default function App() {
 
       }
 
-      // Standard event listings remain free.
-
-      // No event_payments record is created for a standard listing.
-
       await uploadPhotos(saved.id);
 
       setMessage(
@@ -1666,15 +1666,11 @@ export default function App() {
 
       await refreshImages();
 
+      await loadPublic();
+
     } catch (err) {
 
-      setMessage(
-
-        'There was a problem saving your event: ' +
-
-        (err.message || 'Unknown error')
-
-      );
+      setMessage('There was a problem saving your event: ' + (err.message || 'Unknown error'));
 
       await loadDashboard();
 
@@ -1692,21 +1688,15 @@ export default function App() {
 
     setBusy(true);
 
-    setMessage('');
-
     const { error } = await supabase.from('events')
 
       .update({ status: 'approved' })
 
       .eq('id', eventId);
 
-    if (error) {
+    setMessage(error ? error.message : 'Event approved and published.');
 
-      setMessage(error.message);
-
-    } else {
-
-      setMessage('Event approved and published.');
+    if (!error) {
 
       await loadDashboard();
 
@@ -1726,25 +1716,15 @@ export default function App() {
 
     setBusy(true);
 
-    setMessage('');
-
     const { error } = await supabase.from('events')
 
       .update({ status: 'rejected' })
 
       .eq('id', eventId);
 
-    if (error) {
+    setMessage(error ? error.message : 'Event rejected.');
 
-      setMessage(error.message);
-
-    } else {
-
-      setMessage('Event rejected.');
-
-      await loadDashboard();
-
-    }
+    if (!error) await loadDashboard();
 
     setBusy(false);
 
@@ -1756,31 +1736,15 @@ export default function App() {
 
     setBusy(true);
 
-    setMessage('');
-
     const { error } = await supabase.from('event_payments')
 
-      .update({
-
-        status: 'paid',
-
-        paid_at: new Date().toISOString()
-
-      })
+      .update({ status: 'paid', paid_at: new Date().toISOString() })
 
       .eq('id', payment.id);
 
-    if (error) {
+    setMessage(error ? error.message : 'Payment marked as received.');
 
-      setMessage(error.message);
-
-    } else {
-
-      setMessage('Payment marked as received.');
-
-      await loadDashboard();
-
-    }
+    if (!error) await loadDashboard();
 
     setBusy(false);
 
@@ -1792,21 +1756,15 @@ export default function App() {
 
     setBusy(true);
 
-    setMessage('');
-
     const { error } = await supabase.from('events')
 
       .update({ status: 'approved' })
 
       .eq('id', payment.event_id);
 
-    if (error) {
+    setMessage(error ? error.message : 'Event approved and published.');
 
-      setMessage(error.message);
-
-    } else {
-
-      setMessage('Event approved and published.');
+    if (!error) {
 
       await loadDashboard();
 
@@ -1818,21 +1776,17 @@ export default function App() {
 
   }
 
-  const btn = {
+  function openPlace(place) {
 
-    padding: '9px 13px',
+    setSelected({ ...place, _kind: 'place' });
 
-    borderRadius: 8,
+  }
 
-    border: '1px solid #cbd5e1',
+  function openEvent(event) {
 
-    background: '#fff',
+    setSelected({ ...event, _kind: 'event' });
 
-    cursor: 'pointer',
-
-    margin: '4px'
-
-  };
+  }
 
   const input = (name, placeholder, type = 'text', required = false) => (
 
@@ -1854,17 +1808,31 @@ export default function App() {
 
   );
 
+  // DETAIL PAGE
+
   if (selected) {
+
+    const isPlace = selected._kind === 'place';
 
     const cat = categories.find(x => x.id === selected.category_id);
 
-    const photos = photosFor(selected.id);
+    const photos = isPlace ? [] : photosFor(selected.id);
 
-    const cover = coverFor(selected.id);
+    const cover = isPlace
 
-    const selectedHasCoordinates =
+      ? selected.image_url
+
+        ? { image_url: selected.image_url }
+
+        : null
+
+      : coverFor(selected.id);
+
+    const hasCoordinates =
 
       selected.latitude != null && selected.longitude != null;
+
+    const placeWebsite = selected.website_url || selected.source_url;
 
     return (
 
@@ -1874,7 +1842,7 @@ export default function App() {
 
           <button className="category" onClick={() => setSelected(null)}>
 
-            ← Back to all events
+            ← Back to directory
 
           </button>
 
@@ -1884,17 +1852,13 @@ export default function App() {
 
               src={cover.image_url}
 
-              alt={selected.title}
+              alt={selected.name || selected.title}
 
               style={{
 
-                width: '100%',
+                width: '100%', maxHeight: 420,
 
-                maxHeight: 400,
-
-                objectFit: 'cover',
-
-                borderRadius: 12
+                objectFit: 'cover', borderRadius: 12
 
               }}
 
@@ -1904,13 +1868,13 @@ export default function App() {
 
             <div className="event-picture">
 
-              <span>{cat?.icon || '🎉'}</span>
+              <span>{isPlace ? '📍' : cat?.icon || '🎉'}</span>
 
             </div>
 
           )}
 
-          {photos.length > 1 && (
+          {!isPlace && photos.length > 1 && (
 
             <div style={{
 
@@ -1934,13 +1898,9 @@ export default function App() {
 
                   style={{
 
-                    width: '100%',
+                    width: '100%', height: 100,
 
-                    height: 100,
-
-                    objectFit: 'cover',
-
-                    borderRadius: 9
+                    objectFit: 'cover', borderRadius: 9
 
                   }}
 
@@ -1956,23 +1916,33 @@ export default function App() {
 
             <span className="event-category">
 
-              {cat?.name || 'Family activity'}
+              {isPlace
+
+                ? selected.place_type || selected.category || 'Family place'
+
+                : cat?.name || 'Family activity'}
 
             </span>
 
-            <h1>{selected.title}</h1>
+            <h1>{isPlace ? selected.name : selected.title}</h1>
 
             <p>{selected.description}</p>
 
             <p>
 
-              📍 {selected.town}
+              📍 {[
 
-              {selected.county ? `, ${selected.county}` : ''}
+                selected.address,
+
+                selected.town,
+
+                selected.county
+
+              ].filter(Boolean).join(', ')}
 
             </p>
 
-            {userLocation && selectedHasCoordinates && (
+            {userLocation && hasCoordinates && (
 
               <p style={{ color: '#315e46', fontWeight: 'bold' }}>
 
@@ -1988,27 +1958,113 @@ export default function App() {
 
             )}
 
-            <p>📅 {dateText(selected.start_date)}</p>
+            {isPlace ? (
 
-            <h2>{money(selected.ticket_price)}</h2>
+              <>
 
-            <p>
+                {selected.opening_hours && (
 
-              Ages {selected.minimum_age ?? 'All'}–{selected.maximum_age ?? 'All'}
+                  <p><strong>Opening hours:</strong> {selected.opening_hours}</p>
 
-            </p>
+                )}
 
-            {selected.website_url && (
+                {selected.price_info && (
 
-              <p>
+                  <p><strong>Prices:</strong> {selected.price_info}</p>
 
-                <a href={selected.website_url} target="_blank" rel="noreferrer">
+                )}
 
-                  Visit event website / booking
+                {selected.minimum_age != null || selected.maximum_age != null ? (
 
-                </a>
+                  <p>
 
-              </p>
+                    <strong>Age guidance:</strong>{' '}
+
+                    {selected.minimum_age ?? 'All'}–{selected.maximum_age ?? 'All'}
+
+                  </p>
+
+                ) : (
+
+                  <p><strong>Age guidance:</strong> Check with the venue.</p>
+
+                )}
+
+                {selected.accessibility_info && (
+
+                  <p>
+
+                    <strong>Accessibility:</strong> {selected.accessibility_info}
+
+                  </p>
+
+                )}
+
+                {selected.phone && (
+
+                  <p>
+
+                    <strong>Telephone:</strong>{' '}
+
+                    <a href={`tel:${selected.phone}`}>{selected.phone}</a>
+
+                  </p>
+
+                )}
+
+                {placeWebsite && (
+
+                  <p>
+
+                    <a href={normaliseWebsite(placeWebsite)} target="_blank" rel="noreferrer">
+
+                      Visit official website
+
+                    </a>
+
+                  </p>
+
+                )}
+
+                <p style={{ color: '#66756a', fontSize: 13 }}>
+
+                  Permanent place listing. Check the venue's own website for
+
+                  current opening times, prices and booking information.
+
+                </p>
+
+              </>
+
+            ) : (
+
+              <>
+
+                <p>📅 {dateText(selected.start_date)}</p>
+
+                <h2>{money(selected.ticket_price)}</h2>
+
+                <p>
+
+                  Ages {selected.minimum_age ?? 'All'}–{selected.maximum_age ?? 'All'}
+
+                </p>
+
+                {selected.website_url && (
+
+                  <p>
+
+                    <a href={normaliseWebsite(selected.website_url)} target="_blank" rel="noreferrer">
+
+                      Visit event website / booking
+
+                    </a>
+
+                  </p>
+
+                )}
+
+              </>
 
             )}
 
@@ -2034,15 +2090,7 @@ export default function App() {
 
         </a>
 
-        <div style={{
-
-          display: 'flex',
-
-          alignItems: 'center',
-
-          gap: 8
-
-        }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
 
           <button
 
@@ -2088,6 +2136,8 @@ export default function App() {
 
       </header>
 
+      {/* ORGANISER AREA */}
+
       {showOrganiser && (
 
         <section ref={organiserRef} style={panel}>
@@ -2108,11 +2158,9 @@ export default function App() {
 
               <p>
 
-                {authMode === 'signup'
+                Register your business to advertise family events and activities.
 
-                  ? 'Register your business to advertise family events and activities.'
-
-                  : 'Log in to manage your events.'}
+                Standard event listings are free.
 
               </p>
 
@@ -2220,11 +2268,7 @@ export default function App() {
 
               <p>
 
-                {authMode === 'signup'
-
-                  ? 'Already registered?'
-
-                  : 'Need an account?'}
+                {authMode === 'signup' ? 'Already registered?' : 'Need an account?'}
 
                 <button
 
@@ -2254,11 +2298,7 @@ export default function App() {
 
               <h2>
 
-                {isAdmin
-
-                  ? 'Administrator / organiser dashboard'
-
-                  : 'Organiser dashboard'}
+                {isAdmin ? 'Administrator / organiser dashboard' : 'Organiser dashboard'}
 
               </h2>
 
@@ -2270,11 +2310,7 @@ export default function App() {
 
                   border: '2px solid #2563eb',
 
-                  borderRadius: 12,
-
-                  padding: 16,
-
-                  margin: '16px 0'
+                  borderRadius: 12, padding: 16, margin: '16px 0'
 
                 }}>
 
@@ -2282,21 +2318,13 @@ export default function App() {
 
                   <p>
 
-                    Standard event listings are free. Review submitted events
+                    Standard event listings are free. Review submissions and
 
-                    here and approve them before they appear on the website.
+                    approve them before they appear publicly.
 
                   </p>
 
-                  <button
-
-                    style={btn}
-
-                    onClick={() => loadDashboard()}
-
-                    disabled={busy}
-
-                  >
+                  <button style={btn} onClick={() => loadDashboard()} disabled={busy}>
 
                     Refresh events
 
@@ -2306,81 +2334,41 @@ export default function App() {
 
                     <p>There are no events waiting for approval.</p>
 
-                  ) : (
+                  ) : adminEvents.map(ev => (
 
-                    adminEvents.map(ev => (
+                    <div key={ev.id} style={{
 
-                      <div
+                      border: '1px solid #ddd', borderRadius: 10,
 
-                        key={ev.id}
+                      padding: 12, marginTop: 12
 
-                        style={{
+                    }}>
 
-                          border: '1px solid #ddd',
+                      <h3>{ev.title}</h3>
 
-                          borderRadius: 10,
+                      <p>📍 {ev.town}{ev.county ? `, ${ev.county}` : ''}</p>
 
-                          padding: 12,
+                      <p>📅 {dateText(ev.start_date)}</p>
 
-                          marginTop: 12
+                      <p>Status: <strong>{ev.status}</strong></p>
 
-                        }}
+                      <p><strong>Listing fee:</strong> FREE</p>
 
-                      >
+                      <button style={btn} disabled={busy} onClick={() => approveFreeEvent(ev.id)}>
 
-                        <h3>{ev.title}</h3>
+                        Approve event
 
-                        <p>
+                      </button>
 
-                          📍 {ev.town}
+                      <button style={btn} disabled={busy} onClick={() => rejectEvent(ev.id)}>
 
-                          {ev.county ? `, ${ev.county}` : ''}
+                        Reject event
 
-                        </p>
+                      </button>
 
-                        <p>📅 {dateText(ev.start_date)}</p>
+                    </div>
 
-                        <p>
-
-                          Status: <strong>{ev.status}</strong>
-
-                        </p>
-
-                        <p><strong>Listing fee:</strong> FREE</p>
-
-                        <button
-
-                          style={btn}
-
-                          disabled={busy}
-
-                          onClick={() => approveFreeEvent(ev.id)}
-
-                        >
-
-                          Approve event
-
-                        </button>
-
-                        <button
-
-                          style={btn}
-
-                          disabled={busy}
-
-                          onClick={() => rejectEvent(ev.id)}
-
-                        >
-
-                          Reject event
-
-                        </button>
-
-                      </div>
-
-                    ))
-
-                  )}
+                  ))}
 
                 </section>
 
@@ -2392,11 +2380,7 @@ export default function App() {
 
                   border: '1px solid #cbd5e1',
 
-                  borderRadius: 12,
-
-                  padding: 16,
-
-                  margin: '16px 0'
+                  borderRadius: 12, padding: 16, margin: '16px 0'
 
                 }}>
 
@@ -2406,21 +2390,13 @@ export default function App() {
 
                     Standard listings are free. This section retains older
 
-                    payment records and can be used for optional paid promotions
+                    payment records. It does not create a new paid advertising
 
-                    in the future.
+                    checkout.
 
                   </p>
 
-                  <button
-
-                    style={btn}
-
-                    onClick={() => loadDashboard()}
-
-                    disabled={busy}
-
-                  >
+                  <button style={btn} onClick={() => loadDashboard()} disabled={busy}>
 
                     Refresh payment records
 
@@ -2430,125 +2406,71 @@ export default function App() {
 
                     <p>No older payment records found.</p>
 
-                  ) : (
+                  ) : payments.map(p => {
 
-                    payments.map(p => {
+                    const ev = paymentDetails[p.event_id] || {};
 
-                      const ev = paymentDetails[p.event_id] || {};
+                    const org = paymentDetails[p.organiser_id] || {};
 
-                      const org = paymentDetails[p.organiser_id] || {};
+                    return (
 
-                      return (
+                      <div key={p.id} style={{
 
-                        <div
+                        border: '1px solid #ddd', borderRadius: 10,
 
-                          key={p.id}
+                        padding: 12, marginTop: 12
 
-                          style={{
+                      }}>
 
-                            border: '1px solid #ddd',
+                        <h3>{ev.title || 'Event'}</h3>
 
-                            borderRadius: 10,
+                        <p><strong>Business:</strong> {org.business_name || 'Business'}</p>
 
-                            padding: 12,
+                        <p><strong>Contact:</strong> {org.contact_email || '—'}</p>
 
-                            marginTop: 12
+                        <p>
 
-                          }}
+                          <strong>Payment:</strong>{' '}
 
-                        >
+                          £{(p.amount_pence / 100).toFixed(2)} · {String(p.status).toUpperCase()}
 
-                          <h3>{ev.title || 'Event'}</h3>
+                        </p>
 
-                          <p>
+                        <p><strong>Reference:</strong> {p.payment_reference}</p>
 
-                            <strong>Business:</strong>{' '}
+                        <p><strong>Event status:</strong> {ev.status || 'Unknown'}</p>
 
-                            {org.business_name || 'Business'}
+                        {p.status === 'pending' && (
 
-                          </p>
+                          <button style={btn} disabled={busy} onClick={() => markPaid(p)}>
 
-                          <p>
+                            Mark as paid
 
-                            <strong>Contact:</strong>{' '}
+                          </button>
 
-                            {org.contact_email || '—'}
+                        )}
 
-                          </p>
+                        {p.status === 'paid' && ev.status !== 'approved' && (
 
-                          <p>
+                          <button style={btn} disabled={busy} onClick={() => approveEvent(p)}>
 
-                            <strong>Payment:</strong>{' '}
+                            Approve event
 
-                            £{(p.amount_pence / 100).toFixed(2)} · {p.status.toUpperCase()}
+                          </button>
 
-                          </p>
+                        )}
 
-                          <p>
+                        {p.status === 'paid' && ev.status === 'approved' && (
 
-                            <strong>Reference:</strong> {p.payment_reference}
+                          <strong style={{ color: 'green' }}>Paid and published ✓</strong>
 
-                          </p>
+                        )}
 
-                          <p>
+                      </div>
 
-                            <strong>Event status:</strong> {ev.status || 'Unknown'}
+                    );
 
-                          </p>
-
-                          {p.status === 'pending' && (
-
-                            <button
-
-                              style={btn}
-
-                              disabled={busy}
-
-                              onClick={() => markPaid(p)}
-
-                            >
-
-                              Mark as paid
-
-                            </button>
-
-                          )}
-
-                          {p.status === 'paid' && ev.status !== 'approved' && (
-
-                            <button
-
-                              style={btn}
-
-                              disabled={busy}
-
-                              onClick={() => approveEvent(p)}
-
-                            >
-
-                              Approve event
-
-                            </button>
-
-                          )}
-
-                          {p.status === 'paid' && ev.status === 'approved' && (
-
-                            <strong style={{ color: 'green' }}>
-
-                              Paid and published ✓
-
-                            </strong>
-
-                          )}
-
-                        </div>
-
-                      );
-
-                    })
-
-                  )}
+                  })}
 
                 </section>
 
@@ -2628,17 +2550,11 @@ export default function App() {
 
                       <p style={{
 
-                        display: 'inline-block',
+                        display: 'inline-block', background: '#eff6ff',
 
-                        background: '#eff6ff',
+                        color: '#1d4ed8', padding: '8px 12px',
 
-                        color: '#1d4ed8',
-
-                        padding: '8px 12px',
-
-                        borderRadius: 8,
-
-                        fontWeight: 'bold'
+                        borderRadius: 8, fontWeight: 'bold'
 
                       }}>
 
@@ -2652,17 +2568,7 @@ export default function App() {
 
                           type="button"
 
-                          style={{
-
-                            ...btn,
-
-                            background: '#fee2e2',
-
-                            borderColor: '#fca5a5',
-
-                            color: '#991b1b'
-
-                          }}
+                          style={{ ...btn, background: '#fee2e2', borderColor: '#fca5a5', color: '#991b1b' }}
 
                           disabled={busy}
 
@@ -2670,7 +2576,7 @@ export default function App() {
 
                         >
 
-                          {busy ? 'Please wait...' : 'Remove Founding Organiser'}
+                          Remove Founding Organiser
 
                         </button>
 
@@ -2680,53 +2586,29 @@ export default function App() {
 
                   ) : (
 
-                    <p style={{
-
-                      background: '#f8fafc',
-
-                      padding: 12,
-
-                      borderRadius: 8
-
-                    }}>
-
-                      You are not currently listed as a Founding Organiser.
-
-                    </p>
+                    <p>You are not currently listed as a Founding Organiser.</p>
 
                   )}
 
                   <p style={{
 
-                    background: '#f0fdf4',
+                    background: '#f0fdf4', padding: 12,
 
-                    padding: 12,
-
-                    borderRadius: 8,
-
-                    marginTop: 12
+                    borderRadius: 8, marginTop: 12
 
                   }}>
 
-                    🎉 Standard event listings are FREE!
+                    🎉 Standard event listings are FREE. Submit events for
 
-                    Submit your events for approval at no cost.
+                    approval at no cost. Paid advertising packages can be added
 
-                    Optional paid promotions may be introduced in the future.
+                    separately when the advertising checkout is implemented.
 
                   </p>
 
                   <h3>Your events</h3>
 
-                  <button
-
-                    style={btn}
-
-                    onClick={() => loadDashboard()}
-
-                    disabled={busy}
-
-                  >
+                  <button style={btn} onClick={() => loadDashboard()} disabled={busy}>
 
                     {busy ? 'Loading...' : 'Refresh events'}
 
@@ -2736,217 +2618,141 @@ export default function App() {
 
                     <p>You haven't submitted any events yet.</p>
 
-                  ) : (
+                  ) : myEvents.map(ev => (
 
-                    myEvents.map(ev => (
+                    <div key={ev.id} style={{
 
-                      <div
+                      border: '1px solid #ddd', borderRadius: 10,
 
-                        key={ev.id}
+                      padding: 14, marginTop: 12
 
-                        style={{
+                    }}>
 
-                          border: '1px solid #ddd',
+                      <h4>{ev.title}</h4>
 
-                          borderRadius: 10,
+                      <p>📍 {ev.town}</p>
 
-                          padding: 14,
+                      <p>📅 {dateText(ev.start_date)}</p>
 
-                          marginTop: 12
+                      <p>Status: <strong>{ev.status}</strong></p>
 
-                        }}
+                      {ev.status === 'approved' && (
 
-                      >
+                        <span style={{ color: 'green' }}>Your event is live on the website.</span>
 
-                        <h4>{ev.title}</h4>
+                      )}
 
-                        <p>📍 {ev.town}</p>
+                      {ev.status === 'pending' && (
 
-                        <p>📅 {dateText(ev.start_date)}</p>
+                        <p>Your free event is waiting for administrator approval.</p>
 
-                        <p>
+                      )}
 
-                          Status: <strong>{ev.status}</strong>
+                      {ev.status === 'rejected' && (
 
-                        </p>
+                        <p>Your event was not approved. Please contact us if you need help.</p>
 
-                        {ev.status === 'approved' && (
+                      )}
 
-                          <span style={{ color: 'green' }}>
+                      <div style={{
 
-                            Your event is live on the website.
+                        background: '#f8fafc', padding: 10,
 
-                          </span>
+                        borderRadius: 8, marginTop: 10
 
-                        )}
+                      }}>
 
-                        {ev.status === 'pending' && (
+                        <strong>Event listing fee: FREE</strong>
 
-                          <p>Your free event is waiting for administrator approval.</p>
+                        <p>No payment is required for a standard event listing.</p>
 
-                        )}
+                        {paymentFor(ev.id) && (
 
-                        {ev.status === 'rejected' && (
-
-                          <p>Your event was not approved. Please contact us if you need help.</p>
-
-                        )}
-
-                        <div style={{
-
-                          background: '#f8fafc',
-
-                          padding: 10,
-
-                          borderRadius: 8,
-
-                          marginTop: 10
-
-                        }}>
-
-                          <strong>Event listing fee: FREE</strong>
-
-                          <p>No payment is required for a standard event listing.</p>
-
-                          {paymentFor(ev.id) && (
-
-                            <p>
-
-                              Older payment record: {paymentFor(ev.id).status.toUpperCase()}
-
-                            </p>
-
-                          )}
-
-                        </div>
-
-                        <div style={{
-
-                          display: 'grid',
-
-                          gridTemplateColumns: 'repeat(auto-fill,minmax(90px,1fr))',
-
-                          gap: 8,
-
-                          marginTop: 12
-
-                        }}>
-
-                          {photosFor(ev.id).map(photo => (
-
-                            <div key={photo.id}>
-
-                              <img
-
-                                src={photo.image_url}
-
-                                alt="Event"
-
-                                style={{
-
-                                  width: '100%',
-
-                                  height: 85,
-
-                                  objectFit: 'cover',
-
-                                  borderRadius: 8,
-
-                                  border: photo.is_cover
-
-                                    ? '3px solid #2563eb'
-
-                                    : '1px solid #ddd'
-
-                                }}
-
-                              />
-
-                              {photo.is_cover && <small>⭐ Cover photo</small>}
-
-                              <button
-
-                                style={btn}
-
-                                onClick={() => makeCover(photo)}
-
-                                disabled={busy}
-
-                              >
-
-                                Make cover
-
-                              </button>
-
-                              <button
-
-                                style={btn}
-
-                                onClick={() => removePhoto(photo)}
-
-                                disabled={busy}
-
-                              >
-
-                                Delete photo
-
-                              </button>
-
-                            </div>
-
-                          ))}
-
-                        </div>
-
-                        {(ev.status === 'pending' || ev.status === 'draft' || ev.status === 'rejected') && (
-
-                          <>
-
-                            <button
-
-                              style={btn}
-
-                              onClick={() => editEvent(ev)}
-
-                              disabled={busy || authLoading}
-
-                            >
-
-                              Edit event
-
-                            </button>
-
-                            <button
-
-                              style={btn}
-
-                              onClick={() => deleteEvent(ev.id)}
-
-                              disabled={busy || authLoading}
-
-                            >
-
-                              Delete event
-
-                            </button>
-
-                          </>
+                          <p>Older payment record: {paymentFor(ev.id).status.toUpperCase()}</p>
 
                         )}
 
                       </div>
 
-                    ))
+                      <div style={{
 
-                  )}
+                        display: 'grid',
+
+                        gridTemplateColumns: 'repeat(auto-fill,minmax(90px,1fr))',
+
+                        gap: 8, marginTop: 12
+
+                      }}>
+
+                        {photosFor(ev.id).map(photo => (
+
+                          <div key={photo.id}>
+
+                            <img
+
+                              src={photo.image_url}
+
+                              alt="Event"
+
+                              style={{
+
+                                width: '100%', height: 85,
+
+                                objectFit: 'cover', borderRadius: 8,
+
+                                border: photo.is_cover ? '3px solid #2563eb' : '1px solid #ddd'
+
+                              }}
+
+                            />
+
+                            {photo.is_cover && <small>⭐ Cover photo</small>}
+
+                            <button style={btn} onClick={() => makeCover(photo)} disabled={busy}>
+
+                              Make cover
+
+                            </button>
+
+                            <button style={btn} onClick={() => removePhoto(photo)} disabled={busy}>
+
+                              Delete photo
+
+                            </button>
+
+                          </div>
+
+                        ))}
+
+                      </div>
+
+                      {['pending', 'draft', 'rejected'].includes(ev.status) && (
+
+                        <>
+
+                          <button style={btn} onClick={() => editEvent(ev)} disabled={busy || authLoading}>
+
+                            Edit event
+
+                          </button>
+
+                          <button style={btn} onClick={() => deleteEvent(ev.id)} disabled={busy || authLoading}>
+
+                            Delete event
+
+                          </button>
+
+                        </>
+
+                      )}
+
+                    </div>
+
+                  ))}
 
                   <div id="event-form" style={{ scrollMarginTop: 20 }}>
 
-                    <h3>
-
-                      {editingId ? 'Edit your event' : 'Submit a new event'}
-
-                    </h3>
+                    <h3>{editingId ? 'Edit your event' : 'Submit a new event'}</h3>
 
                     <form onSubmit={submitEvent}>
 
@@ -2960,13 +2766,7 @@ export default function App() {
 
                         value={form.description}
 
-                        onChange={e => setForm({
-
-                          ...form,
-
-                          description: e.target.value
-
-                        })}
+                        onChange={e => setForm({ ...form, description: e.target.value })}
 
                         required
 
@@ -2978,13 +2778,7 @@ export default function App() {
 
                         value={form.category_id}
 
-                        onChange={e => setForm({
-
-                          ...form,
-
-                          category_id: e.target.value
-
-                        })}
+                        onChange={e => setForm({ ...form, category_id: e.target.value })}
 
                         required
 
@@ -2994,11 +2788,7 @@ export default function App() {
 
                         {categories.map(c => (
 
-                          <option key={c.id} value={c.id}>
-
-                            {c.name}
-
-                          </option>
+                          <option key={c.id} value={c.id}>{c.name}</option>
 
                         ))}
 
@@ -3014,15 +2804,7 @@ export default function App() {
 
                       {input('postcode', 'Postcode')}
 
-                      <p style={{
-
-                        color: '#315e46',
-
-                        fontSize: 13,
-
-                        marginTop: -5
-
-                      }}>
+                      <p style={{ color: '#315e46', fontSize: 13 }}>
 
                         📍 We'll use the postcode to locate your event for nearby searches.
 
@@ -3048,11 +2830,7 @@ export default function App() {
 
                         border: '1px solid #cbd5e1',
 
-                        borderRadius: 12,
-
-                        padding: 15,
-
-                        marginBottom: 16
+                        borderRadius: 12, padding: 15, marginBottom: 16
 
                       }}>
 
@@ -3068,11 +2846,7 @@ export default function App() {
 
                         {editingId && (
 
-                          <p>
-
-                            Existing photos: {photosFor(editingId).length} / {MAX_PHOTOS}
-
-                          </p>
+                          <p>Existing photos: {photosFor(editingId).length} / {MAX_PHOTOS}</p>
 
                         )}
 
@@ -3118,27 +2892,15 @@ export default function App() {
 
                                     style={{
 
-                                      width: '100%',
+                                      width: '100%', height: 100,
 
-                                      height: 100,
-
-                                      objectFit: 'cover',
-
-                                      borderRadius: 8
+                                      objectFit: 'cover', borderRadius: 8
 
                                     }}
 
                                   />
 
-                                  <button
-
-                                    type="button"
-
-                                    style={btn}
-
-                                    onClick={() => removePreview(i)}
-
-                                  >
+                                  <button type="button" style={btn} onClick={() => removePreview(i)}>
 
                                     Remove
 
@@ -3156,15 +2918,7 @@ export default function App() {
 
                       </div>
 
-                      <button
-
-                        className="hero-button"
-
-                        type="submit"
-
-                        disabled={authLoading}
-
-                      >
+                      <button className="hero-button" type="submit" disabled={authLoading}>
 
                         {authLoading
 
@@ -3214,15 +2968,7 @@ export default function App() {
 
               )}
 
-              <button
-
-                className="category"
-
-                onClick={logout}
-
-                style={{ marginTop: 20 }}
-
-              >
+              <button className="category" onClick={logout} style={{ marginTop: 20 }}>
 
                 Log out
 
@@ -3234,13 +2980,7 @@ export default function App() {
 
           {message && <p className="message">{message}</p>}
 
-          <button
-
-            className="category"
-
-            onClick={() => setShowOrganiser(false)}
-
-          >
+          <button className="category" onClick={() => setShowOrganiser(false)}>
 
             Close
 
@@ -3250,17 +2990,13 @@ export default function App() {
 
       )}
 
+      {/* FOUNDING ORGANISERS */}
+
       {showFounders && (
 
         <section style={panel}>
 
-          <button
-
-            style={btn}
-
-            onClick={() => setShowFounders(false)}
-
-          >
+          <button style={btn} onClick={() => setShowFounders(false)}>
 
             ← Back to home
 
@@ -3272,11 +3008,7 @@ export default function App() {
 
             <h3>Celebrating our first 100 supporters</h3>
 
-            <p>
-
-              The businesses helping Family Days Out grow from the very beginning.
-
-            </p>
+            <p>The businesses helping Family Days Out grow from the very beginning.</p>
 
           </div>
 
@@ -3292,31 +3024,19 @@ export default function App() {
 
             {foundingOrganisers.map(org => (
 
-              <div
+              <div key={org.id} style={{
 
-                key={org.id}
+                background: '#eff6ff', borderRadius: 12,
 
-                style={{
+                padding: 18, textAlign: 'center',
 
-                  background: '#eff6ff',
+                border: '1px solid #bfdbfe'
 
-                  borderRadius: 12,
-
-                  padding: 18,
-
-                  textAlign: 'center',
-
-                  border: '1px solid #bfdbfe'
-
-                }}
-
-              >
+              }}>
 
                 <div style={{
 
-                  display: 'flex',
-
-                  justifyContent: 'space-between',
+                  display: 'flex', justifyContent: 'space-between',
 
                   alignItems: 'center'
 
@@ -3340,23 +3060,13 @@ export default function App() {
 
                       style={{
 
-                        background: '#fee2e2',
+                        background: '#fee2e2', color: '#991b1b',
 
-                        color: '#991b1b',
+                        border: 'none', borderRadius: '50%',
 
-                        border: 'none',
+                        width: 30, height: 30, fontSize: 18,
 
-                        borderRadius: '50%',
-
-                        width: 30,
-
-                        height: 30,
-
-                        fontSize: 18,
-
-                        fontWeight: 'bold',
-
-                        cursor: 'pointer'
+                        fontWeight: 'bold', cursor: 'pointer'
 
                       }}
 
@@ -3384,11 +3094,7 @@ export default function App() {
 
           {foundingOrganisers.length === 0 && (
 
-            <p style={{ textAlign: 'center' }}>
-
-              Our founding organisers will appear here soon.
-
-            </p>
+            <p style={{ textAlign: 'center' }}>Our founding organisers will appear here soon.</p>
 
           )}
 
@@ -3398,19 +3104,13 @@ export default function App() {
 
           </p>
 
-          {message && (
-
-            <p className="message" style={{ textAlign: 'center' }}>
-
-              {message}
-
-            </p>
-
-          )}
+          {message && <p className="message">{message}</p>}
 
         </section>
 
       )}
+
+      {/* HERO */}
 
       <section className="hero">
 
@@ -3422,21 +3122,21 @@ export default function App() {
 
           <p>
 
-            Discover amazing family days out, activities and events near you.
+            Discover amazing family days out, parks, attractions and events
+
+            across Kent.
 
           </p>
 
-          <a href="#discover" className="hero-button">
-
-            Explore events →
-
-          </a>
+          <a href="#discover" className="hero-button">Explore Kent →</a>
 
         </div>
 
         <div className="hero-emoji">🌳 🎡 🐑</div>
 
       </section>
+
+      {/* DISCOVERY */}
 
       <section className="discover" id="discover">
 
@@ -3446,13 +3146,13 @@ export default function App() {
 
             <span className="eyebrow">FIND YOUR NEXT ADVENTURE</span>
 
-            <h2>Discover days out</h2>
+            <h2>Discover Kent</h2>
 
           </div>
 
           <span className="event-count">
 
-            {visible.length} of {events.length} events
+            {visible.length} events · {visiblePlaces.length} places
 
           </span>
 
@@ -3464,7 +3164,7 @@ export default function App() {
 
           type="search"
 
-          placeholder="Search events, venues, towns or places..."
+          placeholder="Search parks, attractions, events, venues or towns..."
 
           value={search}
 
@@ -3474,15 +3174,9 @@ export default function App() {
 
         <div style={{
 
-          background: '#fff',
+          background: '#fff', border: '1px solid #e2eae2',
 
-          border: '1px solid #e2eae2',
-
-          borderRadius: 16,
-
-          padding: 16,
-
-          marginBottom: 18
+          borderRadius: 16, padding: 16, marginBottom: 18
 
         }}>
 
@@ -3494,13 +3188,9 @@ export default function App() {
 
           <label style={{
 
-            display: 'block',
+            display: 'block', fontWeight: 'bold',
 
-            fontWeight: 'bold',
-
-            marginBottom: 7,
-
-            color: '#405749'
+            marginBottom: 7, color: '#405749'
 
           }}>
 
@@ -3524,13 +3214,9 @@ export default function App() {
 
           <div style={{
 
-            display: 'flex',
+            display: 'flex', flexWrap: 'wrap',
 
-            flexWrap: 'wrap',
-
-            gap: 8,
-
-            marginTop: 12
+            gap: 8, marginTop: 12
 
           }}>
 
@@ -3540,13 +3226,9 @@ export default function App() {
 
               style={{
 
-                ...btn,
+                ...btn, background: '#315e46',
 
-                background: '#315e46',
-
-                color: '#fff',
-
-                borderColor: '#315e46'
+                color: '#fff', borderColor: '#315e46'
 
               }}
 
@@ -3588,17 +3270,7 @@ export default function App() {
 
           {locationStatus && (
 
-            <p style={{
-
-              color: '#315e46',
-
-              fontSize: 14
-
-            }}>
-
-              {locationStatus}
-
-            </p>
+            <p style={{ color: '#315e46', fontSize: 14 }}>{locationStatus}</p>
 
           )}
 
@@ -3606,13 +3278,9 @@ export default function App() {
 
             <label style={{
 
-              display: 'block',
+              display: 'block', fontWeight: 'bold',
 
-              fontWeight: 'bold',
-
-              marginBottom: 7,
-
-              color: '#405749'
+              marginBottom: 7, color: '#405749'
 
             }}>
 
@@ -3646,17 +3314,9 @@ export default function App() {
 
             {userLocation && (
 
-              <small style={{
+              <small style={{ display: 'block', marginTop: 6, color: '#315e46' }}>
 
-                display: 'block',
-
-                marginTop: 6,
-
-                color: '#315e46'
-
-              }}>
-
-                Events with coordinates are sorted nearest first.
+                Events and places with coordinates are sorted nearest first.
 
               </small>
 
@@ -3670,9 +3330,7 @@ export default function App() {
 
             gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))',
 
-            gap: 12,
-
-            marginTop: 16
+            gap: 12, marginTop: 16
 
           }}>
 
@@ -3680,13 +3338,9 @@ export default function App() {
 
               <label style={{
 
-                display: 'block',
+                display: 'block', fontWeight: 'bold',
 
-                fontWeight: 'bold',
-
-                marginBottom: 7,
-
-                color: '#405749'
+                marginBottom: 7, color: '#405749'
 
               }}>
 
@@ -3722,13 +3376,9 @@ export default function App() {
 
               <label style={{
 
-                display: 'block',
+                display: 'block', fontWeight: 'bold',
 
-                fontWeight: 'bold',
-
-                marginBottom: 7,
-
-                color: '#405749'
+                marginBottom: 7, color: '#405749'
 
               }}>
 
@@ -3766,17 +3416,13 @@ export default function App() {
 
               <label style={{
 
-                display: 'block',
+                display: 'block', fontWeight: 'bold',
 
-                fontWeight: 'bold',
-
-                marginBottom: 7,
-
-                color: '#405749'
+                marginBottom: 7, color: '#405749'
 
               }}>
 
-                💷 Price
+                💷 Event price
 
               </label>
 
@@ -3812,15 +3458,9 @@ export default function App() {
 
             style={{
 
-              ...btn,
+              ...btn, marginTop: 14, marginLeft: 0,
 
-              marginTop: 14,
-
-              marginLeft: 0,
-
-              color: '#315e46',
-
-              borderColor: '#315e46'
+              color: '#315e46', borderColor: '#315e46'
 
             }}
 
@@ -3832,33 +3472,45 @@ export default function App() {
 
         </div>
 
-        <div className="categories">
+        {/* CONTENT TYPE SELECTOR */}
 
-          <button
+        <div style={{
 
-            className={category === 'All' ? 'category active' : 'category'}
+          display: 'flex', flexWrap: 'wrap',
 
-            onClick={() => setCategory('All')}
+          gap: 8, margin: '18px 0'
 
-          >
+        }}>
 
-            ✨ All
-
-          </button>
-
-          {categories.map(c => (
+          {['All', 'Events', 'Places'].map(type => (
 
             <button
 
-              key={c.id}
+              key={type}
 
-              className={category === String(c.id) ? 'category active' : 'category'}
+              type="button"
 
-              onClick={() => setCategory(String(c.id))}
+              onClick={() => setContentType(type)}
+
+              style={{
+
+                ...btn,
+
+                padding: '11px 18px',
+
+                background: contentType === type ? '#315e46' : '#fff',
+
+                color: contentType === type ? '#fff' : '#315e46',
+
+                borderColor: '#315e46',
+
+                fontWeight: 'bold'
+
+              }}
 
             >
 
-              {c.icon} {c.name}
+              {type === 'All' ? '✨ Everything' : type === 'Events' ? '🎉 Events' : '📍 Parks & attractions'}
 
             </button>
 
@@ -3866,248 +3518,569 @@ export default function App() {
 
         </div>
 
-        {loading && (
+        {contentType !== 'Places' && (
 
-          <p className="message">Loading family adventures...</p>
+          <>
 
-        )}
+            <h3>🎉 Events and activities</h3>
 
-        {error && (
+            <div className="categories">
 
-          <p className="message error">{error}</p>
+              <button
 
-        )}
+                className={category === 'All' ? 'category active' : 'category'}
 
-        {!loading && !error && visible.length === 0 && (
-
-          <div className="empty">
-
-            <span>🔎</span>
-
-            <h3>No events found</h3>
-
-            <p>
-
-              Try changing your search or filters to find more family adventures.
-
-            </p>
-
-            <button
-
-              className="hero-button"
-
-              onClick={resetFilters}
-
-            >
-
-              Show all events
-
-            </button>
-
-          </div>
-
-        )}
-<div style={{ margin: '18px 0' }}>
-  <button
-    type="button"
-    style={{
-      padding: '12px 18px',
-      borderRadius: '10px',
-      border: 'none',
-      background: '#315e46',
-      color: '#fff',
-      fontWeight: 'bold',
-      cursor: 'pointer'
-    }}
-    onClick={() => setShowMap(value => !value)}
-  >
-    {showMap ? 'Hide map' : '🗺️ Show events on map'}
-  </button>
-
-  {showMap && (
-    <div style={{ marginTop: 12 }}>
-      <EventMap
-        events={visible}
-        userLocation={userLocation}
-        onSelectEvent={setSelected}
-      />
-      <p style={{ color: '#52665a', fontSize: 13 }}>
-        Showing events with available map locations. Tap a pin to view event details.
-      </p>
-    </div>
-  )}
-</div>
-        <div className="event-grid">
-
-          {visible.map(ev => {
-
-            const c = categories.find(x => x.id === ev.category_id);
-
-            const photo = coverFor(ev.id);
-
-            const hasCoordinates =
-
-              ev.latitude != null && ev.longitude != null;
-
-            const eventDistance = userLocation && hasCoordinates
-
-              ? distanceMiles(userLocation, {
-
-                  latitude: Number(ev.latitude),
-
-                  longitude: Number(ev.longitude)
-
-                })
-
-              : null;
-
-            return (
-
-              <article
-
-                className="event-card"
-
-                key={ev.id}
-
-                onClick={() => setSelected(ev)}
-
-                style={{ cursor: 'pointer' }}
+                onClick={() => setCategory('All')}
 
               >
 
-                <div className="event-picture">
+                ✨ All events
 
-                  {photo ? (
+              </button>
 
-                    <img
+              {categories.map(c => (
 
-                      src={photo.image_url}
+                <button
 
-                      alt={ev.title}
+                  key={c.id}
 
-                      style={{
+                  className={category === String(c.id) ? 'category active' : 'category'}
 
-                        width: '100%',
+                  onClick={() => setCategory(String(c.id))}
 
-                        height: '100%',
+                >
 
-                        objectFit: 'cover',
+                  {c.icon} {c.name}
 
-                        borderRadius: 12
+                </button>
 
-                      }}
+              ))}
 
-                    />
+            </div>
 
-                  ) : (
+            <p className="event-count">
 
-                    <span className="event-picture-icon">
+              {visible.length} of {events.length} approved events
 
-                      {c?.icon || '🎉'}
+            </p>
 
-                    </span>
+            {!loading && visible.length === 0 && (
 
-                  )}
+              <div className="empty">
 
-                  <button
+                <span>🔎</span>
 
-                    className="favourite"
+                <h3>No events found</h3>
 
-                    onClick={e => {
+                <p>Try changing your search or filters.</p>
 
-                      e.stopPropagation();
+                <button className="hero-button" onClick={resetFilters}>
 
-                      setFavourites(old =>
+                  Show all events
 
-                        old.includes(ev.id)
+                </button>
 
-                          ? old.filter(x => x !== ev.id)
+              </div>
 
-                          : [...old, ev.id]
+            )}
 
-                      );
+            <div className="event-grid">
 
-                    }}
+              {visible.map(ev => {
 
-                    aria-label="Save favourite"
+                const c = categories.find(x => x.id === ev.category_id);
+
+                const photo = coverFor(ev.id);
+
+                const hasCoordinates = ev.latitude != null && ev.longitude != null;
+
+                const eventDistance = userLocation && hasCoordinates
+
+                  ? distanceMiles(userLocation, {
+
+                      latitude: Number(ev.latitude),
+
+                      longitude: Number(ev.longitude)
+
+                    })
+
+                  : null;
+
+                return (
+
+                  <article
+
+                    className="event-card"
+
+                    key={ev.id}
+
+                    onClick={() => openEvent(ev)}
+
+                    style={{ cursor: 'pointer' }}
 
                   >
 
-                    {favourites.includes(ev.id) ? '❤️' : '🤍'}
+                    <div className="event-picture">
 
-                  </button>
+                      {photo ? (
 
-                </div>
+                        <img
 
-                <div className="event-details">
+                          src={photo.image_url}
 
-                  <span className="event-category">
+                          alt={ev.title}
 
-                    {c?.name || 'Family activity'}
+                          style={{
 
-                  </span>
+                            width: '100%', height: '100%',
 
-                  <h3>{ev.title}</h3>
+                            objectFit: 'cover', borderRadius: 12
 
-                  <p className="event-description">
+                          }}
 
-                    {ev.description || 'A great day out for the family.'}
+                        />
 
-                  </p>
+                      ) : (
 
-                  <p className="event-location">
+                        <span className="event-picture-icon">{c?.icon || '🎉'}</span>
 
-                    📍 {ev.town}{ev.county ? `, ${ev.county}` : ''}
+                      )}
 
-                  </p>
+                      <button
 
-                  {eventDistance !== null && (
+                        className="favourite"
 
-                    <p style={{
+                        onClick={e => {
 
-                      fontSize: 13,
+                          e.stopPropagation();
 
-                      color: '#315e46',
+                          setFavourites(old =>
 
-                      fontWeight: 'bold'
+                            old.includes(ev.id)
 
-                    }}>
+                              ? old.filter(x => x !== ev.id)
 
-                      📍 {eventDistance.toFixed(1)} miles away
+                              : [...old, ev.id]
 
-                    </p>
+                          );
 
-                  )}
+                        }}
 
-                  <p className="event-date">
+                        aria-label="Save favourite"
 
-                    📅 {dateText(ev.start_date)}
+                      >
 
-                  </p>
+                        {favourites.includes(ev.id) ? '❤️' : '🤍'}
 
-                  <div className="event-footer">
+                      </button>
 
-                    <strong>{money(ev.ticket_price)}</strong>
+                    </div>
 
-                    <span>
+                    <div className="event-details">
 
-                      Ages {ev.minimum_age ?? 'All'}–{ev.maximum_age ?? 'All'}
+                      <span className="event-category">{c?.name || 'Family activity'}</span>
 
-                    </span>
+                      <h3>{ev.title}</h3>
 
-                  </div>
+                      <p className="event-description">
 
-                </div>
+                        {ev.description || 'A great day out for the family.'}
 
-              </article>
+                      </p>
 
-            );
+                      <p className="event-location">
 
-          })}
+                        📍 {ev.town}{ev.county ? `, ${ev.county}` : ''}
+
+                      </p>
+
+                      {eventDistance !== null && (
+
+                        <p style={{
+
+                          fontSize: 13, color: '#315e46', fontWeight: 'bold'
+
+                        }}>
+
+                          📍 {eventDistance.toFixed(1)} miles away
+
+                        </p>
+
+                      )}
+
+                      <p className="event-date">📅 {dateText(ev.start_date)}</p>
+
+                      <div className="event-footer">
+
+                        <strong>{money(ev.ticket_price)}</strong>
+
+                        <span>Ages {ev.minimum_age ?? 'All'}–{ev.maximum_age ?? 'All'}</span>
+
+                      </div>
+
+                    </div>
+
+                  </article>
+
+                );
+
+              })}
+
+            </div>
+
+          </>
+
+        )}
+
+        {/* PERMANENT PLACES DIRECTORY */}
+
+        {contentType !== 'Events' && (
+
+          <section style={{ marginTop: 35 }}>
+
+            <div style={{
+
+              display: 'flex', justifyContent: 'space-between',
+
+              alignItems: 'center', flexWrap: 'wrap', gap: 10
+
+            }}>
+
+              <div>
+
+                <h2>📍 Kent parks, attractions and places</h2>
+
+                <p>
+
+                  Discover family attractions and places to visit throughout Kent.
+
+                  These are permanent place listings, not dated events.
+
+                </p>
+
+              </div>
+
+              <strong>{visiblePlaces.length} places</strong>
+
+            </div>
+
+            <div style={{
+
+              display: 'grid',
+
+              gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))',
+
+              gap: 12, margin: '16px 0'
+
+            }}>
+
+              <div>
+
+                <label style={{
+
+                  display: 'block', fontWeight: 'bold',
+
+                  marginBottom: 7, color: '#405749'
+
+                }}>
+
+                  Type of place
+
+                </label>
+
+                <select
+
+                  style={filterStyle}
+
+                  value={placeTypeFilter}
+
+                  onChange={e => setPlaceTypeFilter(e.target.value)}
+
+                >
+
+                  <option value="All">All places</option>
+
+                  {placeTypes.map(type => (
+
+                    <option key={type} value={type}>{type}</option>
+
+                  ))}
+
+                </select>
+
+              </div>
+
+            </div>
+
+            {places.length === 0 && !loading && (
+
+              <div style={{
+
+                background: '#f8fafc', borderRadius: 12,
+
+                padding: 18, margin: '15px 0'
+
+              }}>
+
+                <h3>The Kent places directory is ready for listings</h3>
+
+                <p>
+
+                  There are currently no approved place records in the
+
+                  Supabase <code>places</code> table. Once places have been
+
+                  added and approved, they will appear here automatically.
+
+                </p>
+
+                <p>
+
+                  This directory is designed for country parks, local parks,
+
+                  playgrounds, farms, zoos, wildlife parks, castles, museums,
+
+                  gardens, beaches, nature reserves, soft play and adventure
+
+                  centres.
+
+                </p>
+
+              </div>
+
+            )}
+
+            {places.length > 0 && visiblePlaces.length === 0 && (
+
+              <div className="empty">
+
+                <span>📍</span>
+
+                <h3>No places match those filters</h3>
+
+                <p>Try another town, place type or age group.</p>
+
+                <button
+
+                  className="hero-button"
+
+                  onClick={() => {
+
+                    setSearch('');
+
+                    setLocationSearch('');
+
+                    setPlaceTypeFilter('All');
+
+                    setAgeFilter('All');
+
+                    setDistanceFilter('Any');
+
+                  }}
+
+                >
+
+                  Show all places
+
+                </button>
+
+              </div>
+
+            )}
+
+            <div className="event-grid">
+
+              {visiblePlaces.map(place => {
+
+                const hasCoordinates =
+
+                  place.latitude != null && place.longitude != null;
+
+                const placeDistance = userLocation && hasCoordinates
+
+                  ? distanceMiles(userLocation, {
+
+                      latitude: Number(place.latitude),
+
+                      longitude: Number(place.longitude)
+
+                    })
+
+                  : null;
+
+                return (
+
+                  <article
+
+                    className="event-card"
+
+                    key={`place-${place.id}`}
+
+                    onClick={() => openPlace(place)}
+
+                    style={{ cursor: 'pointer' }}
+
+                  >
+
+                    <div className="event-picture">
+
+                      {place.image_url ? (
+
+                        <img
+
+                          src={place.image_url}
+
+                          alt={place.name}
+
+                          style={{
+
+                            width: '100%', height: '100%',
+
+                            objectFit: 'cover', borderRadius: 12
+
+                          }}
+
+                        />
+
+                      ) : (
+
+                        <span className="event-picture-icon">📍</span>
+
+                      )}
+
+                    </div>
+
+                    <div className="event-details">
+
+                      <span className="event-category">
+
+                        {place.place_type || place.category || 'Family place'}
+
+                      </span>
+
+                      <h3>{place.name}</h3>
+
+                      <p className="event-description">
+
+                        {place.description || 'Discover this family-friendly place in Kent.'}
+
+                      </p>
+
+                      <p className="event-location">
+
+                        📍 {[place.town, place.county].filter(Boolean).join(', ')}
+
+                      </p>
+
+                      {placeDistance !== null && (
+
+                        <p style={{
+
+                          fontSize: 13, color: '#315e46', fontWeight: 'bold'
+
+                        }}>
+
+                          📍 {placeDistance.toFixed(1)} miles away
+
+                        </p>
+
+                      )}
+
+                      {place.price_info && (
+
+                        <p><strong>Prices:</strong> {place.price_info}</p>
+
+                      )}
+
+                      {place.opening_hours && (
+
+                        <p><strong>Hours:</strong> {place.opening_hours}</p>
+
+                      )}
+
+                      <div className="event-footer">
+
+                        <strong>Explore place →</strong>
+
+                        <span>Permanent listing</span>
+
+                      </div>
+
+                    </div>
+
+                  </article>
+
+                );
+
+              })}
+
+            </div>
+
+          </section>
+
+        )}
+
+        {/* MAP */}
+
+        <div style={{ margin: '24px 0' }}>
+
+          <button
+
+            type="button"
+
+            style={{
+
+              padding: '12px 18px', borderRadius: 10,
+
+              border: 'none', background: '#315e46',
+
+              color: '#fff', fontWeight: 'bold', cursor: 'pointer'
+
+            }}
+
+            onClick={() => setShowMap(value => !value)}
+
+          >
+
+            {showMap ? 'Hide map' : '🗺️ Show events, parks and attractions on map'}
+
+          </button>
+
+          {showMap && (
+
+            <div style={{ marginTop: 12 }}>
+
+              <EventMap
+
+                events={contentType === 'Places' ? [] : visible}
+
+                places={contentType === 'Events' ? [] : visiblePlaces}
+
+                userLocation={userLocation}
+
+                onSelectEvent={openEvent}
+
+                onSelectPlace={openPlace}
+
+              />
+
+              <p style={{ color: '#52665a', fontSize: 13 }}>
+
+                🎉 Event pins · 📍 Park and attraction pins · 🔵 Your location.
+
+                Only listings with saved coordinates can appear on the map.
+
+              </p>
+
+            </div>
+
+          )}
 
         </div>
 
       </section>
+
+      {/* ORGANISER ADVERTISING */}
 
       <section className="advertise">
 
@@ -4153,7 +4126,7 @@ export default function App() {
 
         <strong>💙 Family Days Out</strong>
 
-        <p>Making family memories across the UK.</p>
+        <p>Making family memories across Kent and beyond.</p>
 
         <small>© 2027 Family Days Out</small>
 
