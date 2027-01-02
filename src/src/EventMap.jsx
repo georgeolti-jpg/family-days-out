@@ -26,13 +26,13 @@ export default function EventMap({
 
     if (!mapElementRef.current || mapRef.current) return;
 
-    const map = L.map(mapElementRef.current).setView(
+    const map = L.map(mapElementRef.current, {
 
-      [54.5, -3],
+      zoomControl: true,
 
-      5
+      scrollWheelZoom: false
 
-    );
+    }).setView([54.5, -3], 5);
 
     L.tileLayer(
 
@@ -42,7 +42,7 @@ export default function EventMap({
 
         attribution:
 
-          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+          '&copy; OpenStreetMap contributors',
 
         maxZoom: 19
 
@@ -54,9 +54,15 @@ export default function EventMap({
 
     markersRef.current = L.layerGroup().addTo(map);
 
-    setTimeout(() => map.invalidateSize(), 100);
+    const timer = setTimeout(() => {
+
+      map.invalidateSize();
+
+    }, 300);
 
     return () => {
+
+      clearTimeout(timer);
 
       map.remove();
 
@@ -86,25 +92,17 @@ export default function EventMap({
 
       return (
 
-        event.latitude !== null &&
+        event.latitude != null &&
 
-        event.latitude !== undefined &&
-
-        event.longitude !== null &&
-
-        event.longitude !== undefined &&
+        event.longitude != null &&
 
         Number.isFinite(lat) &&
 
         Number.isFinite(lng) &&
 
-        lat >= -90 &&
+        lat >= -90 && lat <= 90 &&
 
-        lat <= 90 &&
-
-        lng >= -180 &&
-
-        lng <= 180
+        lng >= -180 && lng <= 180
 
       );
 
@@ -122,45 +120,35 @@ export default function EventMap({
 
       const popup = document.createElement('div');
 
-      popup.style.minWidth = '150px';
-
       const title = document.createElement('strong');
 
       title.textContent = event.title || 'Family event';
 
       popup.appendChild(title);
 
-      if (event.venue_name || event.address) {
-
-        const venue = document.createElement('p');
-
-        venue.textContent = event.venue_name || event.address;
-
-        popup.appendChild(venue);
-
-      }
-
       const button = document.createElement('button');
-
-      button.type = 'button';
 
       button.textContent = 'View event';
 
-      button.style.padding = '7px 12px';
+      button.type = 'button';
+
+      button.style.display = 'block';
+
+      button.style.marginTop = '8px';
+
+      button.style.padding = '8px 12px';
+
+      button.style.background = '#315e46';
+
+      button.style.color = '#fff';
 
       button.style.border = '0';
 
       button.style.borderRadius = '6px';
 
-      button.style.background = '#315e46';
-
-      button.style.color = 'white';
-
-      button.style.cursor = 'pointer';
-
       button.addEventListener('click', () => {
 
-        if (onSelectEvent) onSelectEvent(event);
+        onSelectEvent?.(event);
 
       });
 
@@ -174,21 +162,29 @@ export default function EventMap({
 
     const hasUserLocation =
 
-      Number.isFinite(Number(userLocation?.latitude)) &&
+      userLocation &&
 
-      Number.isFinite(Number(userLocation?.longitude));
+      Number.isFinite(Number(userLocation.latitude)) &&
+
+      Number.isFinite(Number(userLocation.longitude));
 
     if (hasUserLocation) {
 
-      const userMarker = L.circleMarker(
+      L.circleMarker(
 
-        [userLocation.latitude, userLocation.longitude],
+        [
+
+          Number(userLocation.latitude),
+
+          Number(userLocation.longitude)
+
+        ],
 
         {
 
           radius: 9,
 
-          color: '#ffffff',
+          color: '#fff',
 
           weight: 3,
 
@@ -198,51 +194,45 @@ export default function EventMap({
 
         }
 
-      );
+      ).bindPopup('Your location').addTo(markers);
 
-      userMarker.bindPopup('Your location');
+      map.setView([
 
-      userMarker.addTo(markers);
+        Number(userLocation.latitude),
 
-      map.setView(
+        Number(userLocation.longitude)
 
-        [userLocation.latitude, userLocation.longitude],
+      ], 11);
 
-        11
+    } else if (validEvents.length > 1) {
+
+      map.fitBounds(
+
+        L.latLngBounds(
+
+          validEvents.map(event => [
+
+            Number(event.latitude),
+
+            Number(event.longitude)
+
+          ])
+
+        ),
+
+        { padding: [35, 35], maxZoom: 12 }
 
       );
 
     } else if (validEvents.length === 1) {
 
-      map.setView(
+      map.setView([
 
-        [
+        Number(validEvents[0].latitude),
 
-          Number(validEvents[0].latitude),
+        Number(validEvents[0].longitude)
 
-          Number(validEvents[0].longitude)
-
-        ],
-
-        11
-
-      );
-
-    } else if (validEvents.length > 1) {
-
-      const bounds = L.latLngBounds(
-
-        validEvents.map(event => [
-
-          Number(event.latitude),
-
-          Number(event.longitude)
-
-        ])
-
-      );
-
-      map.fitBounds(bounds, { padding: [35, 35], maxZoom: 12 });
+      ], 11);
 
     } else {
 
@@ -250,7 +240,13 @@ export default function EventMap({
 
     }
 
-    setTimeout(() => map.invalidateSize(), 100);
+    const timer = setTimeout(() => {
+
+      map.invalidateSize();
+
+    }, 300);
+
+    return () => clearTimeout(timer);
 
   }, [events, userLocation, onSelectEvent]);
 
@@ -262,15 +258,23 @@ export default function EventMap({
 
       style={{
 
+        display: 'block',
+
         width: '100%',
 
         height: '420px',
+
+        minHeight: '420px',
+
+        background: '#e8eee9',
 
         borderRadius: '14px',
 
         overflow: 'hidden',
 
         border: '1px solid #dce5dc',
+
+        position: 'relative',
 
         zIndex: 1
 
